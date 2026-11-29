@@ -15,20 +15,29 @@ import (
 	"golang.org/x/text/encoding/htmlindex"
 )
 
+type Decimal float64
+
+func (d *Decimal) UnmarshalText(text []byte) error {
+	normalized := strings.ReplaceAll(strings.TrimSpace(string(text)), ",", ".")
+
+	value, err := strconv.ParseFloat(normalized, 64)
+	if err != nil {
+		return fmt.Errorf("invalid decimal %q: %w", text, err)
+	}
+
+	*d = Decimal(value)
+
+	return nil
+}
+
 type Rate struct {
-	NumCode  int     `json:"num_code"`
-	CharCode string  `json:"char_code"`
-	Value    float64 `json:"value"`
+	NumCode  int     `json:"num_code"  xml:"NumCode"`
+	CharCode string  `json:"char_code" xml:"CharCode"`
+	Value    Decimal `json:"value"     xml:"Value"`
 }
 
 type valCurs struct {
-	Valutes []valute `xml:"Valute"`
-}
-
-type valute struct {
-	NumCode  string `xml:"NumCode"`
-	CharCode string `xml:"CharCode"`
-	Value    string `xml:"Value"`
+	Rates []Rate `xml:"Valute"`
 }
 
 func ParseFile(path string) ([]Rate, error) {
@@ -47,52 +56,13 @@ func ParseFile(path string) ([]Rate, error) {
 		return nil, fmt.Errorf("cannot decode xml: %w", err)
 	}
 
-	rates := make([]Rate, 0, len(doc.Valutes))
-
-	for _, item := range doc.Valutes {
-		rate, err := item.toRate()
-		if err != nil {
-			return nil, err
-		}
-
-		rates = append(rates, rate)
-	}
-
-	return rates, nil
+	return doc.Rates, nil
 }
 
 func SortByValueDesc(rates []Rate) {
 	slices.SortStableFunc(rates, func(left, right Rate) int {
 		return cmp.Compare(right.Value, left.Value)
 	})
-}
-
-func (v valute) toRate() (Rate, error) {
-	rate := Rate{
-		NumCode:  0,
-		CharCode: strings.TrimSpace(v.CharCode),
-		Value:    0,
-	}
-
-	if numCode := strings.TrimSpace(v.NumCode); numCode != "" {
-		parsed, err := strconv.Atoi(numCode)
-		if err != nil {
-			return Rate{}, fmt.Errorf("invalid NumCode %q: %w", v.NumCode, err)
-		}
-
-		rate.NumCode = parsed
-	}
-
-	if value := strings.TrimSpace(v.Value); value != "" {
-		parsed, err := strconv.ParseFloat(strings.ReplaceAll(value, ",", "."), 64)
-		if err != nil {
-			return Rate{}, fmt.Errorf("invalid Value %q: %w", v.Value, err)
-		}
-
-		rate.Value = parsed
-	}
-
-	return rate, nil
 }
 
 func charsetReader(label string, input io.Reader) (io.Reader, error) {
