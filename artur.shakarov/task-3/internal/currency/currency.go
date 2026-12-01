@@ -34,15 +34,40 @@ type Currency struct {
 	Value    float64 `json:"value"`
 }
 
-type xmlCurrency struct {
-	NumCode  int    `xml:"NumCode"`
-	CharCode string `xml:"CharCode"`
-	Value    string `xml:"Value"`
+type exchangeRates struct {
+	XMLName    xml.Name   `xml:"ValCurs"`
+	Currencies []Currency `xml:"Valute"`
 }
 
-type exchangeRates struct {
-	XMLName    xml.Name      `xml:"ValCurs"`
-	Currencies []xmlCurrency `xml:"Valute"`
+func (item *Currency) UnmarshalXML(decoder *xml.Decoder, start xml.StartElement) error {
+	var entry struct {
+		NumCode  int    `xml:"NumCode"`
+		CharCode string `xml:"CharCode"`
+		Value    string `xml:"Value"`
+	}
+
+	if err := decoder.DecodeElement(&entry, &start); err != nil {
+		return fmt.Errorf("decode currency: %w", err)
+	}
+
+	text := strings.ReplaceAll(strings.TrimSpace(entry.Value), ",", ".")
+
+	value, err := strconv.ParseFloat(text, floatBitSize)
+	if err != nil {
+		return fmt.Errorf("parse value %q: %w", entry.Value, err)
+	}
+
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return errInvalidValue
+	}
+
+	*item = Currency{
+		NumCode:  entry.NumCode,
+		CharCode: entry.CharCode,
+		Value:    value,
+	}
+
+	return nil
 }
 
 func Read(path string) ([]Currency, error) {
@@ -55,71 +80,23 @@ func Read(path string) ([]Currency, error) {
 	decoder.CharsetReader = charset.NewReaderLabel
 
 	var rates exchangeRates
+	rates.Currencies = make([]Currency, 0)
 
 	if err := decoder.Decode(&rates); err != nil {
 		return nil, fmt.Errorf("decode XML %q: %w", path, err)
 	}
 
-	if err := checkEnd(decoder); err != nil {
-		return nil, fmt.Errorf("validate XML %q: %w", path, err)
-	}
+	var extra struct{}
 
-	currencies := make([]Currency, 0, len(rates.Currencies))
-
-	for _, entry := range rates.Currencies {
-		item, err := convert(entry)
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		if err != nil {
-			return nil, fmt.Errorf("currency %q: %w", entry.CharCode, err)
+			return nil, fmt.Errorf("validate XML %q: %w", path, err)
 		}
 
-		currencies = append(currencies, item)
+		return nil, errExtraXML
 	}
 
-	return currencies, nil
-}
-
-func convert(entry xmlCurrency) (Currency, error) {
-	var item Currency
-
-	text := strings.ReplaceAll(strings.TrimSpace(entry.Value), ",", ".")
-
-	value, err := strconv.ParseFloat(text, floatBitSize)
-	if err != nil {
-		return item, fmt.Errorf("parse value %q: %w", entry.Value, err)
-	}
-
-	if math.IsNaN(value) || math.IsInf(value, 0) {
-		return item, errInvalidValue
-	}
-
-	return Currency{
-		NumCode:  entry.NumCode,
-		CharCode: entry.CharCode,
-		Value:    value,
-	}, nil
-}
-
-func checkEnd(decoder *xml.Decoder) error {
-	for {
-		token, err := decoder.Token()
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-
-		if err != nil {
-			return fmt.Errorf("read trailing XML: %w", err)
-		}
-
-		switch value := token.(type) {
-		case xml.CharData:
-			if strings.TrimSpace(string(value)) != "" {
-				return errExtraXML
-			}
-		case xml.Comment, xml.ProcInst:
-		default:
-			return errExtraXML
-		}
-	}
+	return rates.Currencies, nil
 }
 
 func Sort(currencies []Currency) {
