@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"time"
 
@@ -60,7 +59,7 @@ func main() {
 			return
 		}
 
-		fmt.Printf("Received: %s\n", result)
+		log.Printf("Received: %s\n", result)
 	}
 
 	cancel()

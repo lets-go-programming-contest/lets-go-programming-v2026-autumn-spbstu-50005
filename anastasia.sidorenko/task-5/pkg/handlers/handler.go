@@ -22,12 +22,15 @@ func PrefixDecoratorFunc(ctx context.Context, input chan string, output chan str
 			if !ok {
 				return nil
 			}
+
 			if strings.Contains(data, "no decorator") {
 				return ErrCanNotBeDecorated
 			}
+
 			if !strings.HasPrefix(data, "decorated: ") {
 				data = "decorated: " + data
 			}
+
 			select {
 			case <-ctx.Done():
 				return fmt.Errorf("context done: %w", ctx.Err())
@@ -52,6 +55,7 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 			if !ok {
 				return nil
 			}
+
 			select {
 			case <-ctx.Done():
 				return fmt.Errorf("context done: %w", ctx.Err())
@@ -71,6 +75,7 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 
 		go func(inputCh chan string) {
 			defer waitGroup.Done()
+
 			for {
 				select {
 				case <-ctx.Done():
@@ -79,6 +84,7 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 					if !ok {
 						return
 					}
+
 					select {
 					case <-ctx.Done():
 						return
@@ -101,17 +107,21 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 		select {
 		case <-ctx.Done():
 			<-done
+
 			return fmt.Errorf("context done: %w", ctx.Err())
 		case data, ok := <-merged:
 			if !ok {
 				return nil
 			}
+
 			if strings.Contains(data, "no multiplexer") {
 				continue
 			}
+
 			select {
 			case <-ctx.Done():
 				<-done
+
 				return fmt.Errorf("context done: %w", ctx.Err())
 			case output <- data:
 			}
