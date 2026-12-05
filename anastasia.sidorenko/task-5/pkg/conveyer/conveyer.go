@@ -11,9 +11,7 @@ const (
 	undefined string = "undefined"
 )
 
-var (
-	ErrChanNotFound = errors.New("chan not found")
-)
+var ErrChanNotFound = errors.New("chan not found")
 
 type Conveyer interface {
 	RegisterDecorator(
@@ -84,20 +82,21 @@ func (c *conveyer) Recv(output string) (string, error) {
 	return data, nil
 }
 
-func (c *conveyer) RegisterDecorator(fn func(ctx context.Context,
+func (c *conveyer) RegisterDecorator(handlerFunc func(ctx context.Context,
 	input chan string, output chan string) error,
 	input string,
 	output string,
 ) {
 	inputCh := c.getChannels(input)
 	outputCh := c.getChannels(output)
+
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
-		return fn(ctx, inputCh, outputCh)
+		return handlerFunc(ctx, inputCh, outputCh)
 	})
 }
 
 func (c *conveyer) RegisterMultiplexer(
-	funcArg func(ctx context.Context, inputs []chan string, output chan string) error,
+	handlerFunc func(ctx context.Context, inputs []chan string, output chan string) error,
 	inputs []string,
 	output string,
 ) {
@@ -108,12 +107,12 @@ func (c *conveyer) RegisterMultiplexer(
 	outputCh := c.getChannels(output)
 
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
-		return funcArg(ctx, inputChs, outputCh)
+		return handlerFunc(ctx, inputChs, outputCh)
 	})
 }
 
 func (c *conveyer) RegisterSeparator(
-	funcArg func(ctx context.Context, input chan string, outputs []chan string) error,
+	handlerFunc func(ctx context.Context, input chan string, outputs []chan string) error,
 	input string,
 	outputs []string,
 ) {
@@ -125,7 +124,7 @@ func (c *conveyer) RegisterSeparator(
 	}
 
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
-		return funcArg(ctx, inputCh, outputChs)
+		return handlerFunc(ctx, inputCh, outputChs)
 	})
 }
 
