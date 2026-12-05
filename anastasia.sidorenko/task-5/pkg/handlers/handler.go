@@ -66,36 +66,25 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 	}
 }
 
-func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan string) error {
+func MultiplexerFunc(
+	ctx context.Context,
+	inputs []chan string,
+	output chan string,
+) error {
 	merged := make(chan string)
+	done := make(chan struct{})
 
 	var waitGroup sync.WaitGroup
-	for _, inputChannel := range inputs {
+
+	for _, input := range inputs {
 		waitGroup.Add(1)
 
-		go func(inputCh chan string) {
+		go func(input chan string) {
 			defer waitGroup.Done()
 
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case data, ok := <-inputCh:
-					if !ok {
-						return
-					}
-
-					select {
-					case <-ctx.Done():
-						return
-					case merged <- data:
-					}
-				}
-			}
-		}(inputChannel)
+			forwardInput(ctx, input, merged)
+		}(input)
 	}
-
-	done := make(chan struct{})
 
 	go func() {
 		waitGroup.Wait()
@@ -103,14 +92,48 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 		close(done)
 	}()
 
+	return forwardMerged(ctx, merged, done, output)
+}
+
+func forwardInput(
+	ctx context.Context,
+	input chan string,
+	merged chan string,
+) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case data, ok := <-input:
+			if !ok {
+				return
+			}
+
+			select {
+			case <-ctx.Done():
+				return
+			case merged <- data:
+			}
+		}
+	}
+}
+
+func forwardMerged(
+	ctx context.Context,
+	merged chan string,
+	done chan struct{},
+	output chan string,
+) error {
 	for {
 		select {
 		case <-ctx.Done():
 			<-done
 
-			return fmt.Errorf("context done: %w", ctx.Err())
+			return fmt.Errorf("multiplexer cancelled: %w", ctx.Err())
 		case data, ok := <-merged:
 			if !ok {
+				<-done
+
 				return nil
 			}
 
@@ -122,7 +145,7 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 			case <-ctx.Done():
 				<-done
 
-				return fmt.Errorf("context done: %w", ctx.Err())
+				return fmt.Errorf("multiplexer cancelled: %w", ctx.Err())
 			case output <- data:
 			}
 		}

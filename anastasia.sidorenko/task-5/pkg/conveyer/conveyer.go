@@ -104,6 +104,7 @@ func (c *conveyer) RegisterMultiplexer(
 	for i, name := range inputs {
 		inputChs[i] = c.getChannels(name)
 	}
+
 	outputCh := c.getChannels(output)
 
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
@@ -133,6 +134,7 @@ func (c *conveyer) Run(ctx context.Context) error {
 	defer cancel()
 
 	var waitGroup sync.WaitGroup
+
 	errCh := make(chan error, len(c.handlers))
 
 	for _, handler := range c.handlers {
@@ -142,6 +144,7 @@ func (c *conveyer) Run(ctx context.Context) error {
 			defer waitGroup.Done()
 
 			err := handlerFunc(runCtx)
+
 			if err != nil {
 				errCh <- err
 				cancel()
