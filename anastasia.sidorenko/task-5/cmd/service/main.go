@@ -2,25 +2,33 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/sidorenkoanastasia-ca/task-5/pkg/conveyer"
 	"github.com/sidorenkoanastasia-ca/task-5/pkg/handlers"
 )
 
+const (
+	channelSize     = 10
+	timeoutDuration = 2 * time.Second
+)
+
 func main() {
-	conveyer := conveyer.New(10)
-	conveyer.RegisterDecorator(handlers.PrefixDecoratorFunc, "input", "decorated")
-	conveyer.RegisterSeparator(handlers.SeparatorFunc, "decorated", []string{"chan1", "chan2"})
-	conveyer.RegisterMultiplexer(handlers.MultiplexerFunc, []string{"chan1", "chan2"}, "output")
+	conv := conveyer.New(channelSize)
+	conv.RegisterDecorator(handlers.PrefixDecoratorFunc, "input", "decorated")
+	conv.RegisterSeparator(handlers.SeparatorFunc, "decorated", []string{"chan1", "chan2"})
+	conv.RegisterMultiplexer(handlers.MultiplexerFunc, []string{"chan1", "chan2"}, "output")
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	runError := make(chan error, 1)
+
 	go func() {
-		runError <- conveyer.Run(ctx)
+		runError <- conv.Run(ctx)
 	}()
 
 	inputData := []string{
@@ -33,34 +41,36 @@ func main() {
 	}
 
 	for _, data := range inputData {
-		if err := conveyer.Send("input", data); err != nil {
-			fmt.Println("Send error: ", err)
+		if err := conv.Send("input", data); err != nil {
+			log.Printf("Send error: %v", err)
+
 			cancel()
 
 			return
 		}
 	}
 
-	for i := 0; i < len(inputData)-1; i++ {
-		result, err := conveyer.Recv("output")
+	for range len(inputData) - 1 {
+		result, err := conv.Recv("output")
 		if err != nil {
-			fmt.Println("Recv error: ", err)
+			log.Printf("Recv error: %v", err)
+
 			cancel()
 
 			return
 		}
 
-		fmt.Println("Received: ", result)
+		fmt.Printf("Received: %s\n", result)
 	}
 
 	cancel()
 
 	select {
 	case err := <-runError:
-		if err != nil && err != context.Canceled {
-			fmt.Println("Run error: ", err)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			log.Printf("Run error: %v", err)
 		}
-	case <-time.After(2 * time.Second):
-		fmt.Println("Conveyer didn't stop in time")
+	case <-time.After(timeoutDuration):
+		log.Println("Conveyer didn't stop in time")
 	}
 }
