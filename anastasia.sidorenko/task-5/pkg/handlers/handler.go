@@ -2,49 +2,44 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
 )
 
-func PrefixDecoratorFunc(ctx context.Context,
-	input chan string, output chan string) error {
+var (
+	ErrCanNotBeDecorated = errors.New("can't be decorated")
+	ErrNoOutputChannels  = errors.New("no outputs channels")
+)
+
+func PrefixDecoratorFunc(ctx context.Context, input chan string, output chan string) error {
 	for {
 		select {
 		case <-ctx.Done():
-
-			return ctx.Err()
-
+			return fmt.Errorf("context done: %w", ctx.Err())
 		case data, ok := <-input:
 			if !ok {
-
 				return nil
 			}
-
 			if strings.Contains(data, "no decorator") {
-
-				return fmt.Errorf("can't be decorated")
+				return ErrCanNotBeDecorated
 			}
-
 			if !strings.HasPrefix(data, "decorated: ") {
 				data = "decorated: " + data
 			}
-
 			select {
 			case <-ctx.Done():
-
-				return ctx.Err()
+				return fmt.Errorf("context done: %w", ctx.Err())
 			case output <- data:
 			}
 		}
 	}
 }
 
-func SeparatorFunc(ctx context.Context, input chan string,
-	outputs []chan string) error {
+func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string) error {
 	if len(outputs) == 0 {
-
-		return fmt.Errorf("no outputs channels")
+		return ErrNoOutputChannels
 	}
 
 	index := 0
@@ -52,15 +47,14 @@ func SeparatorFunc(ctx context.Context, input chan string,
 	for {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return fmt.Errorf("context done: %w", ctx.Err())
 		case data, ok := <-input:
 			if !ok {
 				return nil
 			}
-
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return fmt.Errorf("context done: %w", ctx.Err())
 			case outputs[index] <- data:
 				index = (index + 1) % len(outputs)
 			}
@@ -71,63 +65,54 @@ func SeparatorFunc(ctx context.Context, input chan string,
 func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan string) error {
 	merged := make(chan string)
 
-	var wg sync.WaitGroup
-	for _, input := range inputs {
-		wg.Add(1)
+	var waitGroup sync.WaitGroup
+	for _, inputChannel := range inputs {
+		waitGroup.Add(1)
 
-		go func(input chan string) {
-			defer wg.Done()
-
+		go func(inputCh chan string) {
+			defer waitGroup.Done()
 			for {
 				select {
 				case <-ctx.Done():
-
 					return
-				case data, ok := <-input:
+				case data, ok := <-inputCh:
 					if !ok {
-
 						return
 					}
-
 					select {
 					case <-ctx.Done():
-
 						return
 					case merged <- data:
 					}
 				}
 			}
-		}(input)
+		}(inputChannel)
 	}
 
 	done := make(chan struct{})
 
 	go func() {
-		wg.Wait()
-		close(done)
+		waitGroup.Wait()
 		close(merged)
+		close(done)
 	}()
 
 	for {
 		select {
 		case <-ctx.Done():
 			<-done
-
-			return ctx.Err()
+			return fmt.Errorf("context done: %w", ctx.Err())
 		case data, ok := <-merged:
 			if !ok {
-
 				return nil
 			}
-
 			if strings.Contains(data, "no multiplexer") {
 				continue
 			}
-
 			select {
 			case <-ctx.Done():
 				<-done
-				return ctx.Err()
+				return fmt.Errorf("context done: %w", ctx.Err())
 			case output <- data:
 			}
 		}

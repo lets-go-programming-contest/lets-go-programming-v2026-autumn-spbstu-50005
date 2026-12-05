@@ -2,12 +2,17 @@ package conveyer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 )
 
 const (
 	undefined string = "undefined"
+)
+
+var (
+	ErrChanNotFound = errors.New("chan not found")
 )
 
 type Conveyer interface {
@@ -37,7 +42,7 @@ type conveyer struct {
 	handlers []func(context.Context) error
 }
 
-func New(size int) Conveyer {
+func New(size int) *conveyer {
 	return &conveyer{
 		channels: make(map[string]chan string),
 		size:     size,
@@ -46,35 +51,33 @@ func New(size int) Conveyer {
 }
 
 func (c *conveyer) getChannels(name string) chan string {
-	ch, ok := c.channels[name]
-	if !ok {
-		ch = make(chan string, c.size)
-		c.channels[name] = ch
+	channel, exists := c.channels[name]
+	if !exists {
+		channel = make(chan string, c.size)
+		c.channels[name] = channel
 	}
 
-	return ch
+	return channel
 }
 
 func (c *conveyer) Send(input string, data string) error {
-	ch, ok := c.channels[input]
-	if !ok {
-
-		return fmt.Errorf("chan not found")
+	channel, exists := c.channels[input]
+	if !exists {
+		return fmt.Errorf("%w", ErrChanNotFound)
 	}
-	ch <- data
+	channel <- data
 
 	return nil
 }
 
 func (c *conveyer) Recv(output string) (string, error) {
-	ch, ok := c.channels[output]
-	if !ok {
-
-		return "", fmt.Errorf("chan not found")
+	channel, exists := c.channels[output]
+	if !exists {
+		return "", fmt.Errorf("%w", ErrChanNotFound)
 	}
-	data, ok := <-ch
-	if !ok {
 
+	data, ok := <-channel
+	if !ok {
 		return undefined, nil
 	}
 
@@ -89,13 +92,12 @@ func (c *conveyer) RegisterDecorator(fn func(ctx context.Context,
 	inputCh := c.getChannels(input)
 	outputCh := c.getChannels(output)
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
-
 		return fn(ctx, inputCh, outputCh)
 	})
 }
 
 func (c *conveyer) RegisterMultiplexer(
-	fn func(ctx context.Context, inputs []chan string, output chan string) error,
+	funcArg func(ctx context.Context, inputs []chan string, output chan string) error,
 	inputs []string,
 	output string,
 ) {
@@ -104,25 +106,26 @@ func (c *conveyer) RegisterMultiplexer(
 		inputChs[i] = c.getChannels(name)
 	}
 	outputCh := c.getChannels(output)
-	c.handlers = append(c.handlers, func(ctx context.Context) error {
 
-		return fn(ctx, inputChs, outputCh)
+	c.handlers = append(c.handlers, func(ctx context.Context) error {
+		return funcArg(ctx, inputChs, outputCh)
 	})
 }
 
 func (c *conveyer) RegisterSeparator(
-	fn func(ctx context.Context, input chan string, outputs []chan string) error,
+	funcArg func(ctx context.Context, input chan string, outputs []chan string) error,
 	input string,
 	outputs []string,
 ) {
 	inputCh := c.getChannels(input)
 	outputChs := make([]chan string, len(outputs))
+
 	for i, name := range outputs {
 		outputChs[i] = c.getChannels(name)
 	}
-	c.handlers = append(c.handlers, func(ctx context.Context) error {
 
-		return fn(ctx, inputCh, outputChs)
+	c.handlers = append(c.handlers, func(ctx context.Context) error {
+		return funcArg(ctx, inputCh, outputChs)
 	})
 }
 
@@ -130,17 +133,16 @@ func (c *conveyer) Run(ctx context.Context) error {
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	var wg sync.WaitGroup
+	var waitGroup sync.WaitGroup
 	errCh := make(chan error, len(c.handlers))
 
 	for _, handler := range c.handlers {
-		wg.Add(1)
+		waitGroup.Add(1)
 
-		go func(handler func(context.Context) error) {
-			defer wg.Done()
+		go func(handlerFunc func(context.Context) error) {
+			defer waitGroup.Done()
 
-			err := handler(runCtx)
-
+			err := handlerFunc(runCtx)
 			if err != nil {
 				errCh <- err
 				cancel()
@@ -151,7 +153,7 @@ func (c *conveyer) Run(ctx context.Context) error {
 	done := make(chan struct{})
 
 	go func() {
-		wg.Wait()
+		waitGroup.Wait()
 		close(done)
 	}()
 
@@ -159,14 +161,13 @@ func (c *conveyer) Run(ctx context.Context) error {
 
 	select {
 	case <-ctx.Done():
-		runError = ctx.Err()
+		runError = fmt.Errorf("context done: %w", ctx.Err())
 	case err := <-errCh:
 		runError = err
 	case <-done:
 	}
 
 	cancel()
-
 	<-done
 
 	if runError == nil {
@@ -177,8 +178,8 @@ func (c *conveyer) Run(ctx context.Context) error {
 		}
 	}
 
-	for _, ch := range c.channels {
-		close(ch)
+	for _, channel := range c.channels {
+		close(channel)
 	}
 
 	return runError
