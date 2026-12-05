@@ -144,9 +144,9 @@ func (c *conveyer) Run(ctx context.Context) error {
 			defer waitGroup.Done()
 
 			err := handlerFunc(runCtx)
-
 			if err != nil {
 				errCh <- err
+
 				cancel()
 			}
 		}(handler)
@@ -163,7 +163,7 @@ func (c *conveyer) Run(ctx context.Context) error {
 
 	select {
 	case <-ctx.Done():
-		runError = fmt.Errorf("context done: %w", ctx.Err())
+		runError = nil
 	case err := <-errCh:
 		runError = err
 	case <-done:
