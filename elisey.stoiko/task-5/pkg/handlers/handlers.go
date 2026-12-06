@@ -3,20 +3,23 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 )
 
 const decoratorPrefix = "decorated: "
 
-var ErrCantDecorate = errors.New("can't be decorated")
-var ErrEmptyChannel = errors.New("empty channel")
+var (
+	ErrCantDecorate = errors.New("can't be decorated")
+	ErrEmptyChannel = errors.New("empty channel")
+)
 
 func PrefixDecoratorFunc(ctx context.Context, input chan string, output chan string) error {
 	for {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return fmt.Errorf("prefix decorator: %w", ctx.Err())
 		case data, ok := <-input:
 			if !ok {
 				return nil
@@ -32,7 +35,7 @@ func PrefixDecoratorFunc(ctx context.Context, input chan string, output chan str
 
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return fmt.Errorf("prefix decorator: %w", ctx.Err())
 			case output <- data:
 			}
 		}
@@ -46,10 +49,11 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 	}
 
 	sent := 0
+
 	for {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return fmt.Errorf("separator: %w", ctx.Err())
 		case data, ok := <-input:
 			if !ok {
 				return nil
@@ -57,7 +61,7 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return fmt.Errorf("separator: %w", ctx.Err())
 			case outputs[sent%size] <- data:
 			}
 
@@ -67,19 +71,19 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 }
 
 func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan string) error {
-	var wg sync.WaitGroup
-	wg.Add(len(inputs))
+	var waitGroup sync.WaitGroup
 
-	for _, ch := range inputs {
-		go func(ch <-chan string) {
-			defer wg.Done()
+	waitGroup.Add(len(inputs))
+	for _, inputChannel := range inputs {
+		go func(inputChannel <-chan string) {
+			defer waitGroup.Done()
 
 			for {
 				select {
 				case <-ctx.Done():
 					return
-				case value, ok := <-ch:
-					if !ok {
+				case value, channelOpen := <-inputChannel:
+					if !channelOpen {
 						return
 					}
 
@@ -94,9 +98,14 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 					}
 				}
 			}
-		}(ch)
+		}(inputChannel)
 	}
 
-	wg.Wait()
-	return ctx.Err()
+	waitGroup.Wait()
+
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("multiplexer: %w", err)
+	}
+
+	return nil
 }
