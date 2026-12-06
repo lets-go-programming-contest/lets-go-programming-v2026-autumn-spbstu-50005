@@ -29,6 +29,7 @@ func main() {
 	for _, input := range inputs {
 		if err := conveyerInstance.Send("input", input); err != nil {
 			fmt.Fprintln(os.Stderr, "Send:", err)
+
 			return
 		}
 	}
@@ -37,25 +38,32 @@ func main() {
 		value, err := conveyerInstance.Recv("output")
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "Recv:", err)
+
 			return
 		}
+
 		if _, err := fmt.Fprintln(os.Stdout, value); err != nil {
 			fmt.Fprintln(os.Stderr, "Write:", err)
+
 			return
 		}
 	}
 
 	cancel()
+
 	if err := <-runDone; err != nil {
 		fmt.Fprintln(os.Stderr, "Run:", err)
+
 		return
 	}
 
 	value, err := conveyerInstance.Recv("output")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Recv:", err)
+
 		return
 	}
+
 	if _, err := fmt.Fprintln(os.Stdout, value); err != nil {
 		fmt.Fprintln(os.Stderr, "Write:", err)
 	}
