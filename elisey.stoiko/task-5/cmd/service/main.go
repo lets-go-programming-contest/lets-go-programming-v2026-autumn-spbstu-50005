@@ -12,50 +12,66 @@ import (
 const channelBufferSize = 8
 
 func main() {
-	c := conveyer.New(channelBufferSize)
-	c.RegisterDecorator(handlers.PrefixDecoratorFunc, "input", "decorated")
-	c.RegisterSeparator(handlers.SeparatorFunc, "decorated", []string{"left", "right"})
-	c.RegisterMultiplexer(handlers.MultiplexerFunc, []string{"left", "right"}, "output")
+	conveyerInstance := conveyer.New(channelBufferSize)
+	conveyerInstance.RegisterDecorator(handlers.PrefixDecoratorFunc, "input", "decorated")
+	conveyerInstance.RegisterSeparator(handlers.SeparatorFunc, "decorated", []string{"left", "right"})
+	conveyerInstance.RegisterMultiplexer(handlers.MultiplexerFunc, []string{"left", "right"}, "output")
 
 	ctx, cancel := context.WithCancel(context.Background())
 	runDone := make(chan error, 1)
 
 	go func() {
-		runDone <- c.Run(ctx)
+		runDone <- conveyerInstance.Run(ctx)
 	}()
 
 	inputs := []string{"hello", "from", "Go", "no multiplexer"}
 	for _, input := range inputs {
-		if err := c.Send("input", input); err != nil {
+		if err := conveyerInstance.Send("input", input); err != nil {
 			fmt.Fprintln(os.Stderr, "Send:", err)
 			cancel()
 			<-runDone
+
 			return
 		}
 	}
 
 	for range 3 {
-		value, err := c.Recv("output")
+		value, err := conveyerInstance.Recv("output")
+
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "Recv:", err)
 			cancel()
 			<-runDone
+
 			return
 		}
-		fmt.Fprintln(os.Stdout, value)
+
+		if _, err := fmt.Fprintln(os.Stdout, value); err != nil {
+			fmt.Fprintln(os.Stderr, "Write:", err)
+			cancel()
+			<-runDone
+
+			return
+		}
 	}
 
 	cancel()
 
 	if err := <-runDone; err != nil {
 		fmt.Fprintln(os.Stderr, "Run:", err)
+
 		return
 	}
 
-	value, err := c.Recv("output")
+	value, err := conveyerInstance.Recv("output")
+
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Recv:", err)
+
 		return
 	}
-	fmt.Fprintln(os.Stdout, value)
+
+	if _, err := fmt.Fprintln(os.Stdout, value); err != nil {
+		fmt.Fprintln(os.Stderr, "Write:", err)
+	}
 }
