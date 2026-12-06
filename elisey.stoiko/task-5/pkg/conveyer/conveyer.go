@@ -159,6 +159,7 @@ func (c *Conveyer) Run(ctx context.Context) error {
 	)
 
 	waitGroup.Add(len(c.handlers))
+
 	for _, handler := range c.handlers {
 		go func(handlerFunc func(ctx context.Context) error) {
 			defer waitGroup.Done()
