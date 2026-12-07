@@ -20,9 +20,11 @@ type Conveyer struct {
 
 func New(size int) *Conveyer {
 	return &Conveyer{
-		size:     size,
-		channels: make(map[string]chan string),
-		handlers: make([]func(ctx context.Context) error, 0),
+		size:      size,
+		channels:  make(map[string]chan string),
+		handlers:  make([]func(ctx context.Context) error, 0),
+		mu:        sync.RWMutex{},
+		closeOnce: sync.Once{},
 	}
 }
 
@@ -32,11 +34,12 @@ func (c *Conveyer) getOrCreateChan(name string) chan string {
 		ch = make(chan string, c.size)
 		c.channels[name] = ch
 	}
+
 	return ch
 }
 
 func (c *Conveyer) RegisterDecorator(
-	fn func(ctx context.Context, input chan string, output chan string) error,
+	handlerFn func(ctx context.Context, input chan string, output chan string) error,
 	input string,
 	output string,
 ) {
@@ -47,12 +50,12 @@ func (c *Conveyer) RegisterDecorator(
 	outCh := c.getOrCreateChan(output)
 
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
-		return fn(ctx, inCh, outCh)
+		return handlerFn(ctx, inCh, outCh)
 	})
 }
 
 func (c *Conveyer) RegisterMultiplexer(
-	fn func(ctx context.Context, inputs []chan string, output chan string) error,
+	handlerFn func(ctx context.Context, inputs []chan string, output chan string) error,
 	inputs []string,
 	output string,
 ) {
@@ -63,15 +66,16 @@ func (c *Conveyer) RegisterMultiplexer(
 	for _, inName := range inputs {
 		inChans = append(inChans, c.getOrCreateChan(inName))
 	}
+
 	outCh := c.getOrCreateChan(output)
 
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
-		return fn(ctx, inChans, outCh)
+		return handlerFn(ctx, inChans, outCh)
 	})
 }
 
 func (c *Conveyer) RegisterSeparator(
-	fn func(ctx context.Context, input chan string, outputs []chan string) error,
+	handlerFn func(ctx context.Context, input chan string, outputs []chan string) error,
 	input string,
 	outputs []string,
 ) {
@@ -80,12 +84,13 @@ func (c *Conveyer) RegisterSeparator(
 
 	inCh := c.getOrCreateChan(input)
 	outChans := make([]chan string, 0, len(outputs))
+
 	for _, outName := range outputs {
 		outChans = append(outChans, c.getOrCreateChan(outName))
 	}
 
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
-		return fn(ctx, inCh, outChans)
+		return handlerFn(ctx, inCh, outChans)
 	})
 }
 
@@ -98,30 +103,35 @@ func (c *Conveyer) Run(ctx context.Context) error {
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	var wg sync.WaitGroup
+	var waitGroup sync.WaitGroup
+
 	errCh := make(chan error, 1)
 
-	for _, h := range handlers {
-		wg.Add(1)
-		go func(handler func(context.Context) error) {
-			defer wg.Done()
-			if err := handler(runCtx); err != nil {
+	for _, handler := range handlers {
+		waitGroup.Add(1)
+
+		go func(fn func(context.Context) error) {
+			defer waitGroup.Done()
+
+			if err := fn(runCtx); err != nil {
 				select {
 				case errCh <- err:
 					cancel()
 				default:
 				}
 			}
-		}(h)
+		}(handler)
 	}
 
 	done := make(chan struct{})
+
 	go func() {
-		wg.Wait()
+		waitGroup.Wait()
 		close(done)
 	}()
 
 	var runErr error
+
 	select {
 	case <-ctx.Done():
 	case err := <-errCh:
@@ -130,7 +140,7 @@ func (c *Conveyer) Run(ctx context.Context) error {
 	}
 
 	cancel()
-	wg.Wait()
+	waitGroup.Wait()
 	c.closeAllChannels()
 
 	return runErr
@@ -140,37 +150,40 @@ func (c *Conveyer) closeAllChannels() {
 	c.closeOnce.Do(func() {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		for _, ch := range c.channels {
-			close(ch)
+
+		for _, targetCh := range c.channels {
+			close(targetCh)
 		}
 	})
 }
 
 func (c *Conveyer) Send(input string, data string) error {
 	c.mu.RLock()
-	ch, exists := c.channels[input]
+	targetCh, exists := c.channels[input]
 	c.mu.RUnlock()
 
 	if !exists {
 		return ErrChanNotFound
 	}
 
-	ch <- data
+	targetCh <- data
+
 	return nil
 }
 
 func (c *Conveyer) Recv(output string) (string, error) {
 	c.mu.RLock()
-	ch, exists := c.channels[output]
+	targetCh, exists := c.channels[output]
 	c.mu.RUnlock()
 
 	if !exists {
 		return "", ErrChanNotFound
 	}
 
-	val, ok := <-ch
+	val, ok := <-targetCh
 	if !ok {
 		return UndefinedValue, nil
 	}
+
 	return val, nil
 }
