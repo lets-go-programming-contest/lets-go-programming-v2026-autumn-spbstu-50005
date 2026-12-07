@@ -29,13 +29,13 @@ func New(size int) *Conveyer {
 }
 
 func (c *Conveyer) getOrCreateChan(name string) chan string {
-	ch, exists := c.channels[name]
+	targetCh, exists := c.channels[name]
 	if !exists {
-		ch = make(chan string, c.size)
-		c.channels[name] = ch
+		targetCh = make(chan string, c.size)
+		c.channels[name] = targetCh
 	}
 
-	return ch
+	return targetCh
 }
 
 func (c *Conveyer) RegisterDecorator(
