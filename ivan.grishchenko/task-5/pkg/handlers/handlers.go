@@ -28,12 +28,15 @@ func PrefixDecoratorFunc(
 			if !ok {
 				return nil
 			}
+
 			if strings.Contains(data, noDecoratorTag) {
 				return ErrCantBeDecorated
 			}
+
 			if !strings.HasPrefix(data, prefixStr) {
 				data = prefixStr + data
 			}
+
 			select {
 			case <-ctx.Done():
 				return nil
@@ -53,6 +56,7 @@ func SeparatorFunc(
 	}
 
 	idx := 0
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -61,6 +65,7 @@ func SeparatorFunc(
 			if !ok {
 				return nil
 			}
+
 			target := outputs[idx%len(outputs)]
 			idx++
 
@@ -82,22 +87,27 @@ func MultiplexerFunc(
 		return nil
 	}
 
-	var wg sync.WaitGroup
+	var waitGroup sync.WaitGroup
+
 	for _, inCh := range inputs {
-		wg.Add(1)
-		go func(ch chan string) {
-			defer wg.Done()
+		waitGroup.Add(1)
+
+		go func(srcCh chan string) {
+			defer waitGroup.Done()
+
 			for {
 				select {
 				case <-ctx.Done():
 					return
-				case data, ok := <-ch:
+				case data, ok := <-srcCh:
 					if !ok {
 						return
 					}
+
 					if strings.Contains(data, noMultiplexerTag) {
 						continue
 					}
+
 					select {
 					case <-ctx.Done():
 						return
@@ -108,6 +118,7 @@ func MultiplexerFunc(
 		}(inCh)
 	}
 
-	wg.Wait()
+	waitGroup.Wait()
+
 	return nil
 }
