@@ -7,7 +7,10 @@ import (
 
 func main() {
 	var s1, s2, c string
-	fmt.Scan(&s1, &s2, &c)
+	if _, err := fmt.Scan(&s1, &s2, &c); err != nil {
+		fmt.Println("Invalid input")
+		return
+	}
 
 	a, err1 := strconv.Atoi(s1)
 	b, err2 := strconv.Atoi(s2)
