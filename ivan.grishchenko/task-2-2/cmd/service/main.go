@@ -6,6 +6,8 @@ import (
 	"fmt"
 )
 
+var errEmptyHeap = errors.New("heap is empty")
+
 type MinHeap []int
 
 func (h *MinHeap) Len() int {
@@ -31,13 +33,14 @@ func (h *MinHeap) Push(x any) {
 
 func (h *MinHeap) Pop() any {
 	old := *h
-	n := len(old)
-	if n == 0 {
+	length := len(old)
+
+	if length == 0 {
 		return nil
 	}
 
-	item := old[n-1]
-	*h = old[:n-1]
+	item := old[length-1]
+	*h = old[:length-1]
 
 	return item
 }
@@ -70,7 +73,7 @@ func run() error {
 	}
 
 	if minHeap.Len() == 0 {
-		return errors.New("heap is empty")
+		return fmt.Errorf("%w", errEmptyHeap)
 	}
 
 	fmt.Println((*minHeap)[0])
