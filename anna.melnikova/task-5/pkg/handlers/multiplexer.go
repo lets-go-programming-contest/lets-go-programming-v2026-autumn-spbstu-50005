@@ -13,18 +13,18 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 		return nil
 	}
 
-	var wg sync.WaitGroup
+	var waitGroup sync.WaitGroup
 
-	for _, ch := range inputs {
-		wg.Add(1)
+	for _, channel := range inputs {
+		waitGroup.Add(1)
 
 		go func(src chan string) {
-			defer wg.Done()
+			defer waitGroup.Done()
 			pipeInput(ctx, src, output)
-		}(ch)
+		}(channel)
 	}
 
-	wg.Wait()
+	waitGroup.Wait()
 
 	return nil
 }

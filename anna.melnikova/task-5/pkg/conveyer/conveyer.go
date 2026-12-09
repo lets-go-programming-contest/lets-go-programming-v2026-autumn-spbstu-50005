@@ -61,18 +61,21 @@ func New(size int) *Pipeline {
 	}
 
 	return &Pipeline{
-		chanSize: size,
-		channels: make(map[string]chan string),
+		mu:        sync.RWMutex{},
+		chanSize:  size,
+		channels:  make(map[string]chan string),
+		workers:   nil,
+		closeOnce: sync.Once{},
 	}
 }
 
-func (p *Pipeline) ensureChannelLocked(id string) chan string {
-	if ch, exists := p.channels[id]; exists {
-		return ch
+func (p *Pipeline) ensureChannelLocked(chanID string) chan string {
+	if channel, exists := p.channels[chanID]; exists {
+		return channel
 	}
 
-	ch := make(chan string, p.chanSize)
-	p.channels[id] = ch
+	channel := make(chan string, p.chanSize)
+	p.channels[chanID] = channel
 
-	return ch
+	return channel
 }

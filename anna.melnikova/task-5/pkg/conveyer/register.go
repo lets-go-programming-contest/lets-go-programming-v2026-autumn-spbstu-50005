@@ -3,7 +3,7 @@ package conveyer
 import "context"
 
 func (p *Pipeline) RegisterDecorator(
-	fn func(ctx context.Context, input chan string, output chan string) error,
+	handler func(ctx context.Context, input chan string, output chan string) error,
 	input string,
 	output string,
 ) {
@@ -14,12 +14,12 @@ func (p *Pipeline) RegisterDecorator(
 	outCh := p.ensureChannelLocked(output)
 
 	p.workers = append(p.workers, func(ctx context.Context) error {
-		return fn(ctx, inCh, outCh)
+		return handler(ctx, inCh, outCh)
 	})
 }
 
 func (p *Pipeline) RegisterMultiplexer(
-	fn func(ctx context.Context, inputs []chan string, output chan string) error,
+	handler func(ctx context.Context, inputs []chan string, output chan string) error,
 	inputs []string,
 	output string,
 ) {
@@ -27,19 +27,19 @@ func (p *Pipeline) RegisterMultiplexer(
 	defer p.mu.Unlock()
 
 	inChs := make([]chan string, 0, len(inputs))
-	for _, id := range inputs {
-		inChs = append(inChs, p.ensureChannelLocked(id))
+	for _, chanID := range inputs {
+		inChs = append(inChs, p.ensureChannelLocked(chanID))
 	}
 
 	outCh := p.ensureChannelLocked(output)
 
 	p.workers = append(p.workers, func(ctx context.Context) error {
-		return fn(ctx, inChs, outCh)
+		return handler(ctx, inChs, outCh)
 	})
 }
 
 func (p *Pipeline) RegisterSeparator(
-	fn func(ctx context.Context, input chan string, outputs []chan string) error,
+	handler func(ctx context.Context, input chan string, outputs []chan string) error,
 	input string,
 	outputs []string,
 ) {
@@ -49,11 +49,11 @@ func (p *Pipeline) RegisterSeparator(
 	inCh := p.ensureChannelLocked(input)
 
 	outChs := make([]chan string, 0, len(outputs))
-	for _, id := range outputs {
-		outChs = append(outChs, p.ensureChannelLocked(id))
+	for _, chanID := range outputs {
+		outChs = append(outChs, p.ensureChannelLocked(chanID))
 	}
 
 	p.workers = append(p.workers, func(ctx context.Context) error {
-		return fn(ctx, inCh, outChs)
+		return handler(ctx, inCh, outChs)
 	})
 }

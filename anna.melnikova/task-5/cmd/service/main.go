@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
 
 	"github.com/g0disd3ad/task-5/pkg/conveyer"
@@ -38,6 +37,7 @@ func main() {
 	for _, msg := range messages {
 		if err := pipeline.Send("raw", msg); err != nil {
 			log.Printf("send failed: %v", err)
+
 			return
 		}
 	}
@@ -46,22 +46,27 @@ func main() {
 		val, err := pipeline.Recv("result")
 		if err != nil {
 			log.Printf("recv failed: %v", err)
+
 			return
 		}
-		fmt.Println(val)
+
+		log.Println(val)
 	}
 
 	cancel()
 
 	if err := <-errCh; err != nil {
 		log.Printf("pipeline stopped with error: %v", err)
+
 		return
 	}
 
 	val, err := pipeline.Recv("result")
 	if err != nil {
 		log.Printf("recv after close failed: %v", err)
+
 		return
 	}
-	fmt.Println("after close:", val)
+
+	log.Println("after close:", val)
 }

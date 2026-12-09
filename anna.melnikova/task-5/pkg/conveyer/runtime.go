@@ -3,12 +3,14 @@ package conveyer
 import (
 	"context"
 	"errors"
-	"sync"
+	"fmt"
+
+	"golang.org/x/sync/errgroup"
 )
 
 func (p *Pipeline) Run(ctx context.Context) error {
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	group, runCtx := errgroup.WithContext(ctx)
+
 	defer p.closeAllChannels()
 
 	p.mu.RLock()
@@ -18,34 +20,20 @@ func (p *Pipeline) Run(ctx context.Context) error {
 
 	if len(workers) == 0 {
 		<-runCtx.Done()
+
 		return nil
 	}
 
-	var (
-		wg       sync.WaitGroup
-		errOnce  sync.Once
-		firstErr error
-	)
-
 	for _, worker := range workers {
-		wg.Add(1)
+		currentWorker := worker
 
-		go func(fn workerFunc) {
-			defer wg.Done()
-
-			if err := fn(runCtx); err != nil {
-				errOnce.Do(func() {
-					firstErr = err
-					cancel()
-				})
-			}
-		}(worker)
+		group.Go(func() error {
+			return currentWorker(runCtx)
+		})
 	}
 
-	wg.Wait()
-
-	if firstErr != nil && !isParentCancel(ctx, firstErr) {
-		return firstErr
+	if err := group.Wait(); err != nil && !isParentCancel(ctx, err) {
+		return fmt.Errorf("pipeline run: %w", err)
 	}
 
 	return nil
@@ -53,28 +41,28 @@ func (p *Pipeline) Run(ctx context.Context) error {
 
 func (p *Pipeline) Send(input string, data string) error {
 	p.mu.RLock()
-	ch, exists := p.channels[input]
+	channel, exists := p.channels[input]
 	p.mu.RUnlock()
 
 	if !exists {
 		return ErrChanNotFound
 	}
 
-	ch <- data
+	channel <- data
 
 	return nil
 }
 
 func (p *Pipeline) Recv(output string) (string, error) {
 	p.mu.RLock()
-	ch, exists := p.channels[output]
+	channel, exists := p.channels[output]
 	p.mu.RUnlock()
 
 	if !exists {
 		return "", ErrChanNotFound
 	}
 
-	val, ok := <-ch
+	val, ok := <-channel
 	if !ok {
 		return UndefinedValue, nil
 	}
@@ -87,8 +75,8 @@ func (p *Pipeline) closeAllChannels() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 
-		for _, ch := range p.channels {
-			close(ch)
+		for _, channel := range p.channels {
+			close(channel)
 		}
 	})
 }
