@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -13,6 +14,27 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+)
+
+const (
+	asciiMaxByte      byte = 0x80
+	cp1251CyrStart    byte = 0xC0
+	cp1251LowerStart  byte = 0xF0
+	cp1251UpperYoByte byte = 0xA8
+	cp1251LowerYoByte byte = 0xB8
+	cp1251NumSignByte byte = 0xB9
+
+	unicodeCyrUpperStart = 0x0410
+	unicodeCyrLowerStart = 0x0440
+
+	dirPerm  os.FileMode = 0o750
+	filePerm os.FileMode = 0o600
+	floatBitSize         = 64
+)
+
+var (
+	errUnsupportedCharset = errors.New("unsupported charset")
+	errMissingConfigPaths = errors.New("input-file and output-file must be set")
 )
 
 type Config struct {
@@ -36,95 +58,115 @@ type OutputCurrency struct {
 	Value    float64 `json:"value"`
 }
 
+func decodeCP1251Byte(b byte) rune {
+	switch {
+	case b < asciiMaxByte:
+		return rune(b)
+	case b >= cp1251CyrStart && b < cp1251LowerStart:
+		return rune(unicodeCyrUpperStart + int(b-cp1251CyrStart))
+	case b >= cp1251LowerStart:
+		return rune(unicodeCyrLowerStart + int(b-cp1251LowerStart))
+	case b == cp1251UpperYoByte:
+		return 'Ё'
+	case b == cp1251LowerYoByte:
+		return 'ё'
+	case b == cp1251NumSignByte:
+		return '№'
+	default:
+		return rune(b)
+	}
+}
+
 func singleBCR(charset string, input io.Reader) (io.Reader, error) {
 	if strings.EqualFold(charset, "utf-8") || strings.EqualFold(charset, "utf8") {
 		return input, nil
 	}
+
 	if !strings.EqualFold(charset, "windows-1251") && !strings.EqualFold(charset, "cp1251") {
-		return nil, fmt.Errorf("неподдерживаемая кодировка: %s", charset)
+		return nil, fmt.Errorf("%w: %s", errUnsupportedCharset, charset)
 	}
 
 	raw, err := io.ReadAll(input)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read charset input: %w", err)
 	}
 
 	runes := make([]rune, len(raw))
-	for i, b := range raw {
-		switch {
-		case b < 0x80:
-			runes[i] = rune(b)
-		case b >= 0xC0 && b <= 0xEF:
-			// А–п -> U+0410..U+043F
-			runes[i] = rune(0x0410 + int(b-0xC0))
-		case b >= 0xF0:
-			// р–я -> U+0440..U+044F
-			runes[i] = rune(0x0440 + int(b-0xF0))
-		case b == 0xA8:
-			runes[i] = 'Ё'
-		case b == 0xB8:
-			runes[i] = 'ё'
-		case b == 0xB9:
-			runes[i] = '№'
-		default:
-			runes[i] = rune(b)
-		}
+	for idx, b := range raw {
+		runes[idx] = decodeCP1251Byte(b)
 	}
 
 	return strings.NewReader(string(runes)), nil
 }
 
-func main() {
-	cfgPath := flag.String("config", "config.yaml", "путь до файла конфигурации")
-	flag.Parse()
+func loadConfig(path string) (Config, error) {
+	var cfg Config
 
-	cfgBytes, err := os.ReadFile(*cfgPath)
+	cfgBytes, err := os.ReadFile(path)
 	if err != nil {
-		panic(err)
+		return cfg, fmt.Errorf("read config: %w", err)
 	}
 
-	var cfg Config
 	if err := yaml.Unmarshal(cfgBytes, &cfg); err != nil {
-		panic(err)
+		return cfg, fmt.Errorf("parse yaml config: %w", err)
 	}
 
 	if cfg.InputFile == "" || cfg.OutputFile == "" {
-		panic("в конфигурации должны быть указаны input-file и output-file")
+		return cfg, errMissingConfigPaths
 	}
 
-	xmlFile, err := os.Open(cfg.InputFile)
-	if err != nil {
-		panic(err)
-	}
-	defer xmlFile.Close()
+	return cfg, nil
+}
 
+func parseValCurs(path string) (ValCurs, error) {
 	var valCurs ValCurs
+
+	xmlFile, err := os.Open(path)
+	if err != nil {
+		return valCurs, fmt.Errorf("open xml file: %w", err)
+	}
+
+	defer func() {
+		if closeErr := xmlFile.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("close xml file: %w", closeErr)
+		}
+	}()
+
 	decoder := xml.NewDecoder(xmlFile)
 	decoder.CharsetReader = singleBCR
+
 	if err := decoder.Decode(&valCurs); err != nil {
-		panic(err)
+		return valCurs, fmt.Errorf("decode xml: %w", err)
 	}
 
-	result := make([]OutputCurrency, 0, len(valCurs.Valutes))
-	for _, v := range valCurs.Valutes {
+	return valCurs, nil
+}
+
+func convertCurrencies(valutes []Valute) ([]OutputCurrency, error) {
+	result := make([]OutputCurrency, 0, len(valutes))
+
+	for _, item := range valutes {
 		var numCode int
-		trimmedNum := strings.TrimSpace(v.NumCode)
+
+		trimmedNum := strings.TrimSpace(item.NumCode)
 		if trimmedNum != "" {
-			numCode, err = strconv.Atoi(trimmedNum)
+			parsedNum, err := strconv.Atoi(trimmedNum)
 			if err != nil {
-				panic(err)
+				return nil, fmt.Errorf("parse num_code %q: %w", trimmedNum, err)
 			}
+
+			numCode = parsedNum
 		}
 
-		normalizedVal := strings.ReplaceAll(strings.TrimSpace(v.Value), ",", ".")
-		valFloat, err := strconv.ParseFloat(normalizedVal, 64)
+		normalizedVal := strings.ReplaceAll(strings.TrimSpace(item.Value), ",", ".")
+		valFloat, err := strconv.ParseFloat(normalizedVal, floatBitSize)
 		if err != nil {
-			panic(err)
+			return nil, fmt.Errorf("parse value %q: %w", normalizedVal, err)
 		}
 
 		result = append(result, OutputCurrency{
 			NumCode:  numCode,
-			CharCode: strings.TrimSpace(v.CharCode),
+			CharCode: strings.TrimSpace(item.CharCode),
 			Value:    valFloat,
 		})
 	}
@@ -133,20 +175,60 @@ func main() {
 		return result[i].Value > result[j].Value
 	})
 
-	outDir := filepath.Dir(cfg.OutputFile)
+	return result, nil
+}
+
+func writeJSONOutput(path string, currencies []OutputCurrency) error {
+	outDir := filepath.Dir(path)
 	if outDir != "" && outDir != "." {
-		if err := os.MkdirAll(outDir, 0o755); err != nil {
-			panic(err)
+		if err := os.MkdirAll(outDir, dirPerm); err != nil {
+			return fmt.Errorf("create output dir: %w", err)
 		}
 	}
 
-	jsonBytes, err := json.MarshalIndent(result, "", "    ")
+	jsonBytes, err := json.MarshalIndent(currencies, "", "    ")
 	if err != nil {
-		panic(err)
+		return fmt.Errorf("marshal json: %w", err)
 	}
+
 	jsonBytes = append(jsonBytes, '\n')
 
-	if err := os.WriteFile(cfg.OutputFile, jsonBytes, 0o644); err != nil {
-		panic(err)
+	if err := os.WriteFile(path, jsonBytes, filePerm); err != nil {
+		return fmt.Errorf("write output file: %w", err)
+	}
+
+	return nil
+}
+
+func run() error {
+	cfgPath := flag.String("config", "config.yaml", "путь до файла конфигурации")
+	flag.Parse()
+
+	cfg, err := loadConfig(*cfgPath)
+	if err != nil {
+		return err
+	}
+
+	valCurs, err := parseValCurs(cfg.InputFile)
+	if err != nil {
+		return err
+	}
+
+	result, err := convertCurrencies(valCurs.Valutes)
+	if err != nil {
+		return err
+	}
+
+	if err := writeJSONOutput(cfg.OutputFile, result); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
