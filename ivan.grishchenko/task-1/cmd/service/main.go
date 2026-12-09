@@ -7,7 +7,11 @@ import (
 
 func main() {
 	var s1, s2, c string
-	fmt.Scan(&s1, &s2, &c)
+	n, err := fmt.Scan(&s1, &s2, &c)
+	if err != nil && n == 0 {
+		fmt.Println("Invalid first operand")
+		return
+	}
 
 	a, err1 := strconv.Atoi(s1)
 	b, err2 := strconv.Atoi(s2)
