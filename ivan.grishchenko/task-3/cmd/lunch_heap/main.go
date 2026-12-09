@@ -27,9 +27,9 @@ const (
 	unicodeCyrUpperStart = 0x0410
 	unicodeCyrLowerStart = 0x0440
 
-	dirPerm  os.FileMode = 0o750
-	filePerm os.FileMode = 0o600
-	floatBitSize         = 64
+	dirPerm      os.FileMode = 0o750
+	filePerm     os.FileMode = 0o600
+	floatBitSize           = 64
 )
 
 var (
@@ -58,22 +58,22 @@ type OutputCurrency struct {
 	Value    float64 `json:"value"`
 }
 
-func decodeCP1251Byte(b byte) rune {
+func decodeCP1251Byte(rawByte byte) rune {
 	switch {
-	case b < asciiMaxByte:
-		return rune(b)
-	case b >= cp1251CyrStart && b < cp1251LowerStart:
-		return rune(unicodeCyrUpperStart + int(b-cp1251CyrStart))
-	case b >= cp1251LowerStart:
-		return rune(unicodeCyrLowerStart + int(b-cp1251LowerStart))
-	case b == cp1251UpperYoByte:
+	case rawByte < asciiMaxByte:
+		return rune(rawByte)
+	case rawByte >= cp1251CyrStart && rawByte < cp1251LowerStart:
+		return rune(unicodeCyrUpperStart + int(rawByte-cp1251CyrStart))
+	case rawByte >= cp1251LowerStart:
+		return rune(unicodeCyrLowerStart + int(rawByte-cp1251LowerStart))
+	case rawByte == cp1251UpperYoByte:
 		return 'Ё'
-	case b == cp1251LowerYoByte:
+	case rawByte == cp1251LowerYoByte:
 		return 'ё'
-	case b == cp1251NumSignByte:
+	case rawByte == cp1251NumSignByte:
 		return '№'
 	default:
-		return rune(b)
+		return rune(rawByte)
 	}
 }
 
@@ -92,8 +92,8 @@ func singleBCR(charset string, input io.Reader) (io.Reader, error) {
 	}
 
 	runes := make([]rune, len(raw))
-	for idx, b := range raw {
-		runes[idx] = decodeCP1251Byte(b)
+	for idx, rawByte := range raw {
+		runes[idx] = decodeCP1251Byte(rawByte)
 	}
 
 	return strings.NewReader(string(runes)), nil
@@ -160,6 +160,7 @@ func convertCurrencies(valutes []Valute) ([]OutputCurrency, error) {
 
 		normalizedVal := strings.ReplaceAll(strings.TrimSpace(item.Value), ",", ".")
 		valFloat, err := strconv.ParseFloat(normalizedVal, floatBitSize)
+
 		if err != nil {
 			return nil, fmt.Errorf("parse value %q: %w", normalizedVal, err)
 		}
