@@ -3,13 +3,13 @@ package main
 import "fmt"
 
 func main() {
-	var n, k int
-	if _, err := fmt.Scan(&n); err != nil {
+	var testCases, queriesCount int
+	if _, err := fmt.Scan(&testCases); err != nil {
 		return
 	}
 
-	for range n {
-		if _, err := fmt.Scan(&k); err != nil {
+	for range testCases {
+		if _, err := fmt.Scan(&queriesCount); err != nil {
 			return
 		}
 
@@ -17,18 +17,18 @@ func main() {
 
 		var tempStr string
 
-		for range k {
+		for range queriesCount {
 			if _, err := fmt.Scan(&tempStr, &curTemp); err != nil {
 				return
 			}
 
 			switch tempStr {
 			case ">=":
-				if minTemp <= curTemp {
+				if curTemp > minTemp {
 					minTemp = curTemp
 				}
 			case "<=":
-				if maxTemp >= curTemp {
+				if curTemp < maxTemp {
 					maxTemp = curTemp
 				}
 			}
