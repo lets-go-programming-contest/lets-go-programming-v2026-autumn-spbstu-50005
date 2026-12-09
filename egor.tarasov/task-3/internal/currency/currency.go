@@ -17,20 +17,16 @@ const partsCount = 2
 
 var ErrNoCurrencies = errors.New("no currencies in file")
 
+type Rate float64
+
 type Currency struct {
-	NumCode  int     `json:"num_code"`
-	CharCode string  `json:"char_code"`
-	Value    float64 `json:"value"`
+	NumCode  int    `json:"num_code"  xml:"NumCode"`
+	CharCode string `json:"char_code" xml:"CharCode"`
+	Value    Rate   `json:"value"     xml:"Value"`
 }
 
 type valCurs struct {
-	Valutes []valute `xml:"Valute"`
-}
-
-type valute struct {
-	NumCode  int    `xml:"NumCode"`
-	CharCode string `xml:"CharCode"`
-	Value    string `xml:"Value"`
+	Valutes []Currency `xml:"Valute"`
 }
 
 func ReadXML(path string) ([]Currency, error) {
@@ -57,26 +53,11 @@ func ReadXML(path string) ([]Currency, error) {
 		return nil, ErrNoCurrencies
 	}
 
-	currencies := make([]Currency, 0, len(data.Valutes))
-
-	for _, item := range data.Valutes {
-		value, err := parseValue(item.Value)
-		if err != nil {
-			return nil, fmt.Errorf("parse value %q: %w", item.Value, err)
-		}
-
-		currencies = append(currencies, Currency{
-			NumCode:  item.NumCode,
-			CharCode: item.CharCode,
-			Value:    value,
-		})
-	}
-
-	sort.Slice(currencies, func(i, j int) bool {
-		return currencies[i].Value > currencies[j].Value
+	sort.Slice(data.Valutes, func(i, j int) bool {
+		return data.Valutes[i].Value > data.Valutes[j].Value
 	})
 
-	return currencies, nil
+	return data.Valutes, nil
 }
 
 func charsetReader(label string, input io.Reader) (io.Reader, error) {
@@ -87,16 +68,20 @@ func charsetReader(label string, input io.Reader) (io.Reader, error) {
 	return input, nil
 }
 
-func parseValue(text string) (float64, error) {
-	parts := strings.Split(text, ",")
+func (r *Rate) UnmarshalText(text []byte) error {
+	str := string(text)
+
+	parts := strings.Split(str, ",")
 	if len(parts) == partsCount {
-		text = parts[0] + "." + parts[1]
+		str = parts[0] + "." + parts[1]
 	}
 
-	value, err := strconv.ParseFloat(text, 64)
+	value, err := strconv.ParseFloat(str, 64)
 	if err != nil {
-		return 0, fmt.Errorf("parse float: %w", err)
+		return fmt.Errorf("parse float: %w", err)
 	}
 
-	return value, nil
+	*r = Rate(value)
+
+	return nil
 }
