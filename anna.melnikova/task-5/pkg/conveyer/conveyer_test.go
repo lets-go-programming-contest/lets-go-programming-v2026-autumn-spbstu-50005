@@ -5,10 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/g0disd3ad/task-5/pkg/conveyer"
 	"github.com/g0disd3ad/task-5/pkg/handlers"
+	"github.com/stretchr/testify/require"
 )
 
 func TestPipelineFlow(t *testing.T) {
