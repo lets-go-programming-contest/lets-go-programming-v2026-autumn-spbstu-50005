@@ -5,19 +5,21 @@ import "fmt"
 func main() {
 
 	var N, K int
-
-	fmt.Scan(&N)
-
-	for i := 0; i < N; i++ {
-
-		fmt.Scan(&K)
+	if _, err := fmt.Scan(&N); err != nil {
+		return
+	}
+	for range N {
+		if _, err := fmt.Scan(&K); err != nil {
+			return
+		}
 
 		var minTemp, maxTemp, curTemp int16 = 15, 30, 0
 		var tempStr string
 
-		for j := 0; j < K; j++ {
-
-			fmt.Scan(&tempStr, &curTemp)
+		for range K {
+			if _, err := fmt.Scan(&tempStr, &curTemp); err != nil {
+				return
+			}
 
 			switch tempStr {
 
