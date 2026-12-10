@@ -104,7 +104,8 @@ func loadConfig(path string) (Config, error) {
 		return cfg, fmt.Errorf("read config: %w", err)
 	}
 
-	if err := yaml.Unmarshal(cfgBytes, &cfg); err != nil {
+	err = yaml.Unmarshal(cfgBytes, &cfg)
+	if err != nil {
 		return cfg, fmt.Errorf("parse yaml config: %w", err)
 	}
 
@@ -130,7 +131,8 @@ func parseValCurs(path string) (ValCurs, error) {
 	decoder := xml.NewDecoder(xmlFile)
 	decoder.CharsetReader = singleBCR
 
-	if err := decoder.Decode(&valCurs); err != nil {
+	err = decoder.Decode(&valCurs)
+	if err != nil {
 		return valCurs, fmt.Errorf("decode xml: %w", err)
 	}
 
@@ -185,7 +187,8 @@ func convertCurrencies(valutes []Valute) ([]OutputCurrency, error) {
 func writeJSONOutput(path string, currencies []OutputCurrency) error {
 	outDir := filepath.Dir(path)
 	if outDir != "" && outDir != "." {
-		if err := os.MkdirAll(outDir, dirPerm); err != nil {
+		err := os.MkdirAll(outDir, dirPerm)
+		if err != nil {
 			return fmt.Errorf("create output dir: %w", err)
 		}
 	}
@@ -197,7 +200,8 @@ func writeJSONOutput(path string, currencies []OutputCurrency) error {
 
 	jsonBytes = append(jsonBytes, '\n')
 
-	if err := os.WriteFile(path, jsonBytes, filePerm); err != nil {
+	err = os.WriteFile(path, jsonBytes, filePerm)
+	if err != nil {
 		return fmt.Errorf("write output file: %w", err)
 	}
 
@@ -218,24 +222,22 @@ func run() error {
 		return err
 	}
 
-	result, err := convertCurrencies(valutesToSlice(valCurs))
+	result, err := convertCurrencies(valCurs.Valutes)
 	if err != nil {
 		return err
 	}
 
-	if err := writeJSONOutput(cfg.OutputFile, result); err != nil {
+	err = writeJSONOutput(cfg.OutputFile, result)
+	if err != nil {
 		return err
 	}
 
 	return nil
 }
 
-func valutesToSlice(valCurs ValCurs) []Valute {
-	return valCurs.Valutes
-}
-
 func main() {
-	if err := run(); err != nil {
+	err := run()
+	if err != nil {
 		panic(err)
 	}
 }
