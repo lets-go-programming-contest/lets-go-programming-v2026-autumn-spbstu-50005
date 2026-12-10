@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+
+	"golang.org/x/sync/errgroup"
 )
 
 const Undefined = "undefined"
@@ -103,38 +105,19 @@ func (c *Conveyer) RegisterSeparator(
 }
 
 func (c *Conveyer) Run(ctx context.Context) error {
+	defer c.closeChannels()
+
 	handlers := c.getHandlers()
-
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	var (
-		waitGroup sync.WaitGroup
-		errOnce   sync.Once
-		runErr    error
-	)
+	group, groupCtx := errgroup.WithContext(ctx)
 
 	for _, handler := range handlers {
-		waitGroup.Add(1)
-
-		go func(task handlerFunc) {
-			defer waitGroup.Done()
-
-			if err := task(runCtx); err != nil {
-				errOnce.Do(func() {
-					runErr = err
-				})
-
-				cancel()
-			}
-		}(handler)
+		group.Go(func() error {
+			return handler(groupCtx)
+		})
 	}
 
-	waitGroup.Wait()
-	c.closeChannels()
-
-	if runErr != nil {
-		return fmt.Errorf("conveyer failed: %w", runErr)
+	if err := group.Wait(); err != nil {
+		return fmt.Errorf("conveyer failed: %w", err)
 	}
 
 	return nil
