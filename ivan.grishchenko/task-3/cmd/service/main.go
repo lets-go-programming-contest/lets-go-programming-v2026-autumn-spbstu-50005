@@ -154,9 +154,9 @@ func parseValute(item Valute) (OutputCurrency, error) {
 	}
 
 	normalizedVal := strings.ReplaceAll(strings.TrimSpace(item.Value), ",", ".")
-	valFloat, err1 := strconv.ParseFloat(normalizedVal, floatBitSize)
-	if err1 != nil {
-		return OutputCurrency{}, fmt.Errorf("parse value %q: %w", normalizedVal, err1)
+	valFloat, err := strconv.ParseFloat(normalizedVal, floatBitSize)
+	if err != nil {
+		return OutputCurrency{}, fmt.Errorf("parse value %q: %w", normalizedVal, err)
 	}
 
 	return OutputCurrency{
@@ -201,9 +201,8 @@ func writeJSONOutput(path string, currencies []OutputCurrency) error {
 
 	jsonBytes = append(jsonBytes, '\n')
 
-	err = os.WriteFile(path, jsonBytes, filePerm)
-	if err != nil {
-		return fmt.Errorf("write output file: %w", err)
+	if writeErr := os.WriteFile(path, jsonBytes, filePerm); writeErr != nil {
+		return fmt.Errorf("write output file: %w", writeErr)
 	}
 
 	return nil
