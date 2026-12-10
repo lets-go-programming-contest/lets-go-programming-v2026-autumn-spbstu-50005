@@ -154,9 +154,9 @@ func parseValute(item Valute) (OutputCurrency, error) {
 	}
 
 	normalizedVal := strings.ReplaceAll(strings.TrimSpace(item.Value), ",", ".")
-	valFloat, err := strconv.ParseFloat(normalizedVal, floatBitSize)
-	if err != nil {
-		return OutputCurrency{}, fmt.Errorf("parse value %q: %w", normalizedVal, err)
+	valFloat, err1 := strconv.ParseFloat(normalizedVal, floatBitSize)
+	if err1 != nil {
+		return OutputCurrency{}, fmt.Errorf("parse value %q: %w", normalizedVal, err1)
 	}
 
 	return OutputCurrency{
