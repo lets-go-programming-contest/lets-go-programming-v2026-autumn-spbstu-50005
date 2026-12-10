@@ -105,8 +105,7 @@ func loadConfig(path string) (Config, error) {
 		return cfg, fmt.Errorf("read config: %w", err)
 	}
 
-	err = yaml.Unmarshal(cfgBytes, &cfg)
-	if err != nil {
+	if err := yaml.Unmarshal(cfgBytes, &cfg); err != nil {
 		return cfg, fmt.Errorf("parse yaml config: %w", err)
 	}
 
@@ -132,8 +131,7 @@ func parseValCurs(path string) (ValCurs, error) {
 	decoder := xml.NewDecoder(xmlFile)
 	decoder.CharsetReader = singleBCR
 
-	err = decoder.Decode(&valCurs)
-	if err != nil {
+	if err := decoder.Decode(&valCurs); err != nil {
 		return valCurs, fmt.Errorf("decode xml: %w", err)
 	}
 
@@ -154,6 +152,7 @@ func parseValute(item Valute) (OutputCurrency, error) {
 	}
 
 	normalizedVal := strings.ReplaceAll(strings.TrimSpace(item.Value), ",", ".")
+
 	valFloat, err := strconv.ParseFloat(normalizedVal, floatBitSize)
 	if err != nil {
 		return OutputCurrency{}, fmt.Errorf("parse value %q: %w", normalizedVal, err)
@@ -188,8 +187,7 @@ func convertCurrencies(valutes []Valute) ([]OutputCurrency, error) {
 func writeJSONOutput(path string, currencies []OutputCurrency) error {
 	outDir := filepath.Dir(path)
 	if outDir != "" && outDir != "." {
-		err := os.MkdirAll(outDir, dirPerm)
-		if err != nil {
+		if err := os.MkdirAll(outDir, dirPerm); err != nil {
 			return fmt.Errorf("create output dir: %w", err)
 		}
 	}
@@ -201,8 +199,8 @@ func writeJSONOutput(path string, currencies []OutputCurrency) error {
 
 	jsonBytes = append(jsonBytes, '\n')
 
-	if writeErr := os.WriteFile(path, jsonBytes, filePerm); writeErr != nil {
-		return fmt.Errorf("write output file: %w", writeErr)
+	if err := os.WriteFile(path, jsonBytes, filePerm); err != nil {
+		return fmt.Errorf("write output file: %w", err)
 	}
 
 	return nil
@@ -227,8 +225,7 @@ func run() error {
 		return err
 	}
 
-	err = writeJSONOutput(cfg.OutputFile, result)
-	if err != nil {
+	if err := writeJSONOutput(cfg.OutputFile, result); err != nil {
 		return err
 	}
 
@@ -236,8 +233,7 @@ func run() error {
 }
 
 func main() {
-	err := run()
-	if err != nil {
+	if err := run(); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err)
 		panic(err)
 	}
