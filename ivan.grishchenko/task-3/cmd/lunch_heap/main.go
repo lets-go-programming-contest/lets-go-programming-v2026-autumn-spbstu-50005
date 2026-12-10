@@ -17,19 +17,17 @@ import (
 )
 
 const (
-	asciiMaxByte      byte = 0x80
-	cp1251CyrStart    byte = 0xC0
-	cp1251LowerStart  byte = 0xF0
-	cp1251UpperYoByte byte = 0xA8
-	cp1251LowerYoByte byte = 0xB8
-	cp1251NumSignByte byte = 0xB9
-
-	unicodeCyrUpperStart = 0x0410
-	unicodeCyrLowerStart = 0x0440
-
-	dirPerm      os.FileMode = 0o750
-	filePerm     os.FileMode = 0o600
-	floatBitSize             = 64
+	asciiMaxByte         byte = 0x80
+	cp1251CyrStart       byte = 0xC0
+	cp1251LowerStart     byte = 0xF0
+	cp1251UpperYoByte    byte = 0xA8
+	cp1251LowerYoByte    byte = 0xB8
+	cp1251NumSignByte    byte = 0xB9
+	unicodeCyrUpperStart      = 0x0410
+	unicodeCyrLowerStart      = 0x0440
+	dirPerm         os.FileMode = 0o750
+	filePerm        os.FileMode = 0o600
+	floatBitSize              = 64
 )
 
 var (
@@ -160,6 +158,7 @@ func convertCurrencies(valutes []Valute) ([]OutputCurrency, error) {
 
 		normalizedVal := strings.ReplaceAll(strings.TrimSpace(item.Value), ",", ".")
 		valFloat, err := strconv.ParseFloat(normalizedVal, floatBitSize)
+
 		if err != nil {
 			return nil, fmt.Errorf("parse value %q: %w", normalizedVal, err)
 		}
