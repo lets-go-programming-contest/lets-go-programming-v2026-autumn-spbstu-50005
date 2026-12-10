@@ -29,7 +29,7 @@ const (
 
 	dirPerm      os.FileMode = 0o750
 	filePerm     os.FileMode = 0o600
-	floatBitSize           = 64
+	floatBitSize             = 64
 )
 
 var (
@@ -160,7 +160,6 @@ func convertCurrencies(valutes []Valute) ([]OutputCurrency, error) {
 
 		normalizedVal := strings.ReplaceAll(strings.TrimSpace(item.Value), ",", ".")
 		valFloat, err := strconv.ParseFloat(normalizedVal, floatBitSize)
-
 		if err != nil {
 			return nil, fmt.Errorf("parse value %q: %w", normalizedVal, err)
 		}
