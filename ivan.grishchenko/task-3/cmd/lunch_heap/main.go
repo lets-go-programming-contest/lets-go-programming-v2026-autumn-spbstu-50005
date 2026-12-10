@@ -17,17 +17,17 @@ import (
 )
 
 const (
-	asciiMaxByte         byte = 0x80
-	cp1251CyrStart       byte = 0xC0
-	cp1251LowerStart     byte = 0xF0
-	cp1251UpperYoByte    byte = 0xA8
-	cp1251LowerYoByte    byte = 0xB8
-	cp1251NumSignByte    byte = 0xB9
-	unicodeCyrUpperStart      = 0x0410
-	unicodeCyrLowerStart      = 0x0440
-	dirPerm         os.FileMode = 0o750
-	filePerm        os.FileMode = 0o600
-	floatBitSize              = 64
+	asciiMaxByte         byte        = 0x80
+	cp1251CyrStart       byte        = 0xC0
+	cp1251LowerStart     byte        = 0xF0
+	cp1251UpperYoByte    byte        = 0xA8
+	cp1251LowerYoByte    byte        = 0xB8
+	cp1251NumSignByte    byte        = 0xB9
+	unicodeCyrUpperStart int         = 0x0410
+	unicodeCyrLowerStart int         = 0x0440
+	floatBitSize         int         = 64
+	dirPerm              os.FileMode = 0o750
+	filePerm             os.FileMode = 0o600
 )
 
 var (
@@ -116,9 +116,7 @@ func loadConfig(path string) (Config, error) {
 	return cfg, nil
 }
 
-func parseValCurs(path string) (ValCurs, error) {
-	var valCurs ValCurs
-
+func parseValCurs(path string) (valCurs ValCurs, err error) {
 	xmlFile, err := os.Open(path)
 	if err != nil {
 		return valCurs, fmt.Errorf("open xml file: %w", err)
@@ -140,33 +138,42 @@ func parseValCurs(path string) (ValCurs, error) {
 	return valCurs, nil
 }
 
+func parseValute(item Valute) (OutputCurrency, error) {
+	var numCode int
+
+	trimmedNum := strings.TrimSpace(item.NumCode)
+	if trimmedNum != "" {
+		parsedNum, err := strconv.Atoi(trimmedNum)
+		if err != nil {
+			return OutputCurrency{}, fmt.Errorf("parse num_code %q: %w", trimmedNum, err)
+		}
+
+		numCode = parsedNum
+	}
+
+	normalizedVal := strings.ReplaceAll(strings.TrimSpace(item.Value), ",", ".")
+	valFloat, err := strconv.ParseFloat(normalizedVal, floatBitSize)
+	if err != nil {
+		return OutputCurrency{}, fmt.Errorf("parse value %q: %w", normalizedVal, err)
+	}
+
+	return OutputCurrency{
+		NumCode:  numCode,
+		CharCode: strings.TrimSpace(item.CharCode),
+		Value:    valFloat,
+	}, nil
+}
+
 func convertCurrencies(valutes []Valute) ([]OutputCurrency, error) {
 	result := make([]OutputCurrency, 0, len(valutes))
 
 	for _, item := range valutes {
-		var numCode int
-
-		trimmedNum := strings.TrimSpace(item.NumCode)
-		if trimmedNum != "" {
-			parsedNum, err := strconv.Atoi(trimmedNum)
-			if err != nil {
-				return nil, fmt.Errorf("parse num_code %q: %w", trimmedNum, err)
-			}
-
-			numCode = parsedNum
-		}
-
-		normalizedVal := strings.ReplaceAll(strings.TrimSpace(item.Value), ",", ".")
-		valFloat, err := strconv.ParseFloat(normalizedVal, floatBitSize)
+		currency, err := parseValute(item)
 		if err != nil {
-			return nil, fmt.Errorf("parse value %q: %w", normalizedVal, err)
+			return nil, err
 		}
 
-		result = append(result, OutputCurrency{
-			NumCode:  numCode,
-			CharCode: strings.TrimSpace(item.CharCode),
-			Value:    valFloat,
-		})
+		result = append(result, currency)
 	}
 
 	sort.Slice(result, func(i, j int) bool {
@@ -226,7 +233,6 @@ func run() error {
 
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		panic(err)
 	}
 }
