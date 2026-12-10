@@ -158,7 +158,6 @@ func convertCurrencies(valutes []Valute) ([]OutputCurrency, error) {
 
 		normalizedVal := strings.ReplaceAll(strings.TrimSpace(item.Value), ",", ".")
 		valFloat, err := strconv.ParseFloat(normalizedVal, floatBitSize)
-
 		if err != nil {
 			return nil, fmt.Errorf("parse value %q: %w", normalizedVal, err)
 		}
