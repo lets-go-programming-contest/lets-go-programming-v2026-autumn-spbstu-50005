@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
 	"gopkg.in/yaml.v3"
 )
 
@@ -116,17 +115,14 @@ func loadConfig(path string) (Config, error) {
 	return cfg, nil
 }
 
-func parseValCurs(path string) (valCurs ValCurs, err error) {
+func parseValCurs(path string) (ValCurs, error) {
+	var valCurs ValCurs
+
 	xmlFile, err := os.Open(path)
 	if err != nil {
 		return valCurs, fmt.Errorf("open xml file: %w", err)
 	}
-
-	defer func() {
-		if closeErr := xmlFile.Close(); closeErr != nil && err == nil {
-			err = fmt.Errorf("close xml file: %w", closeErr)
-		}
-	}()
+	defer xmlFile.Close()
 
 	decoder := xml.NewDecoder(xmlFile)
 	decoder.CharsetReader = singleBCR
@@ -153,6 +149,7 @@ func parseValute(item Valute) (OutputCurrency, error) {
 
 	normalizedVal := strings.ReplaceAll(strings.TrimSpace(item.Value), ",", ".")
 	valFloat, err := strconv.ParseFloat(normalizedVal, floatBitSize)
+
 	if err != nil {
 		return OutputCurrency{}, fmt.Errorf("parse value %q: %w", normalizedVal, err)
 	}
