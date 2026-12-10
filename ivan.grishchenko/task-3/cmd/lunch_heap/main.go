@@ -122,7 +122,10 @@ func parseValCurs(path string) (ValCurs, error) {
 	if err != nil {
 		return valCurs, fmt.Errorf("open xml file: %w", err)
 	}
-	defer xmlFile.Close()
+
+	defer func() {
+		_ = xmlFile.Close()
+	}()
 
 	decoder := xml.NewDecoder(xmlFile)
 	decoder.CharsetReader = singleBCR
@@ -149,7 +152,6 @@ func parseValute(item Valute) (OutputCurrency, error) {
 
 	normalizedVal := strings.ReplaceAll(strings.TrimSpace(item.Value), ",", ".")
 	valFloat, err := strconv.ParseFloat(normalizedVal, floatBitSize)
-
 	if err != nil {
 		return OutputCurrency{}, fmt.Errorf("parse value %q: %w", normalizedVal, err)
 	}
@@ -216,7 +218,7 @@ func run() error {
 		return err
 	}
 
-	result, err := convertCurrencies(valCurs.Valutes)
+	result, err := convertCurrencies(valutesToSlice(valCurs))
 	if err != nil {
 		return err
 	}
@@ -226,6 +228,10 @@ func run() error {
 	}
 
 	return nil
+}
+
+func valutesToSlice(valCurs ValCurs) []Valute {
+	return valCurs.Valutes
 }
 
 func main() {
