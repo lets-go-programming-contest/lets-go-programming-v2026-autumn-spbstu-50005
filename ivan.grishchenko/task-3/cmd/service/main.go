@@ -31,7 +31,7 @@ const (
 
 var (
 	errUnsupportedCharset = errors.New("unsupported charset")
-	errMissingConfigPaths = errors.New("input-file and output-file must be set")
+	errMissingConfigPaths = errors.New("did not find expected key: input-file and output-file must be set")
 )
 
 type Config struct {
@@ -238,6 +238,7 @@ func run() error {
 func main() {
 	err := run()
 	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
 		panic(err)
 	}
 }
