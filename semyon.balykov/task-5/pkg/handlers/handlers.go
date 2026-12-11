@@ -28,12 +28,15 @@ func PrefixDecoratorFunc(ctx context.Context, input chan string, output chan str
 			if !ok {
 				return nil
 			}
+
 			if strings.Contains(data, decoratorFilter) {
 				return fmt.Errorf("%w: %q", ErrCannotDecorate, data)
 			}
+
 			if !strings.HasPrefix(data, decoratorPrefix) {
 				data = decoratorPrefix + data
 			}
+
 			select {
 			case <-ctx.Done():
 				return nil
@@ -47,7 +50,9 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 	if len(outputs) == 0 {
 		return ErrNoOutputs
 	}
+
 	index := 0
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -56,6 +61,7 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 			if !ok {
 				return nil
 			}
+
 			select {
 			case <-ctx.Done():
 				return nil
@@ -75,9 +81,11 @@ func forward(ctx context.Context, input <-chan string, output chan<- string) {
 			if !ok {
 				return
 			}
+
 			if strings.Contains(data, multiplexerFilter) {
 				continue
 			}
+
 			select {
 			case <-ctx.Done():
 				return
@@ -88,14 +96,19 @@ func forward(ctx context.Context, input <-chan string, output chan<- string) {
 }
 
 func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan string) error {
-	var wg sync.WaitGroup
+	var waitGroup sync.WaitGroup
+
 	for _, input := range inputs {
-		wg.Add(1)
-		go func(ch chan string) {
-			defer wg.Done()
-			forward(ctx, ch, output)
+		waitGroup.Add(1)
+
+		go func(channel chan string) {
+			defer waitGroup.Done()
+
+			forward(ctx, channel, output)
 		}(input)
 	}
-	wg.Wait()
+
+	waitGroup.Wait()
+
 	return nil
 }

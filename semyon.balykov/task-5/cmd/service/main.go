@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"time"
 
 	"github.com/sbalyk/task-5/pkg/conveyer"
@@ -21,58 +22,77 @@ const (
 var errIncompleteDemo = errors.New("conveyer stopped before all results arrived")
 
 func newDemo() *conveyer.Conveyer {
-	c := conveyer.New(channelSize)
-	c.RegisterDecorator(handlers.PrefixDecoratorFunc, inputChannel, "middle")
-	c.RegisterSeparator(handlers.SeparatorFunc, "middle", []string{"first", "second"})
-	c.RegisterMultiplexer(handlers.MultiplexerFunc, []string{"first", "second"}, outputChannel)
-	return c
+	pipeline := conveyer.New(channelSize)
+	pipeline.RegisterDecorator(handlers.PrefixDecoratorFunc, inputChannel, "middle")
+	pipeline.RegisterSeparator(handlers.SeparatorFunc, "middle", []string{"first", "second"})
+	pipeline.RegisterMultiplexer(handlers.MultiplexerFunc, []string{"first", "second"}, outputChannel)
+
+	return pipeline
 }
 
-func exchange(c *conveyer.Conveyer) error {
+func exchange(pipeline *conveyer.Conveyer) error {
 	messages := []string{"hello", "decorated: Go", "pipeline"}
 	for _, message := range messages {
-		if err := c.Send(inputChannel, message); err != nil {
-			return err
+		if err := pipeline.Send(inputChannel, message); err != nil {
+			return fmt.Errorf("send message: %w", err)
 		}
 	}
-	if err := c.Send(inputChannel, "no multiplexer"); err != nil {
-		return err
+
+	if err := pipeline.Send(inputChannel, "no multiplexer"); err != nil {
+		return fmt.Errorf("send filtered message: %w", err)
 	}
+
 	for range messages {
-		value, err := c.Recv(outputChannel)
+		value, err := pipeline.Recv(outputChannel)
 		if err != nil {
-			return err
+			return fmt.Errorf("receive message: %w", err)
 		}
+
 		if value == conveyer.Undefined {
 			return errIncompleteDemo
 		}
-		fmt.Println(value)
+
+		if _, err := fmt.Fprintln(os.Stdout, value); err != nil {
+			return fmt.Errorf("write message: %w", err)
+		}
 	}
+
 	return nil
 }
 
 func run() error {
-	c := newDemo()
+	pipeline := newDemo()
+
 	ctx, cancel := context.WithTimeout(context.Background(), demoTimeout)
 	defer cancel()
+
 	done := make(chan error, 1)
+
 	go func() {
-		done <- c.Run(ctx)
+		done <- pipeline.Run(ctx)
 	}()
 
-	exchangeErr := exchange(c)
+	exchangeErr := exchange(pipeline)
+
 	cancel()
+
 	if err := <-done; err != nil {
-		return err
+		return fmt.Errorf("run conveyer: %w", err)
 	}
+
 	if exchangeErr != nil {
 		return exchangeErr
 	}
-	value, err := c.Recv(outputChannel)
+
+	value, err := pipeline.Recv(outputChannel)
 	if err != nil {
-		return err
+		return fmt.Errorf("receive after shutdown: %w", err)
 	}
-	fmt.Println(value)
+
+	if _, err := fmt.Fprintln(os.Stdout, value); err != nil {
+		return fmt.Errorf("write final message: %w", err)
+	}
+
 	return nil
 }
 
