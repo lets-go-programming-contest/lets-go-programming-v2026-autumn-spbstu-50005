@@ -89,6 +89,7 @@ func testNamesQuery(t *testing.T, statement string, call func(db.DBService) ([]s
 
 			got, err := call(db.New(database))
 			require.Equal(t, testCase.want, got)
+
 			switch {
 			case testCase.wantErr != nil:
 				require.ErrorIs(t, err, testCase.wantErr)
