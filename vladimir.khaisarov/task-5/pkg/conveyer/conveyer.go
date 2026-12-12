@@ -11,15 +11,20 @@ import (
 
 const Undefined = "undefined"
 
-var ErrChanNotFound = errors.New("chan not found")
+var (
+	ErrChanNotFound   = errors.New("chan not found")
+	ErrConveyerClosed = errors.New("conveyer is closed")
+)
 
 type handlerFunc func(ctx context.Context) error
 
 type Conveyer struct {
 	handlers []handlerFunc
 	channels map[string]chan string
+	done     chan struct{}
 	mu       sync.RWMutex
 	size     int
+	sendWG   sync.WaitGroup
 	closed   bool
 }
 
@@ -31,8 +36,10 @@ func New(size int) *Conveyer {
 	return &Conveyer{
 		handlers: make([]handlerFunc, 0),
 		channels: make(map[string]chan string),
+		done:     make(chan struct{}),
 		mu:       sync.RWMutex{},
 		size:     size,
+		sendWG:   sync.WaitGroup{},
 		closed:   false,
 	}
 }
@@ -124,14 +131,19 @@ func (c *Conveyer) Run(ctx context.Context) error {
 }
 
 func (c *Conveyer) Send(input, data string) error {
-	channel, exists := c.getChannel(input)
-	if !exists {
-		return ErrChanNotFound
+	channel, err := c.acquireSendChannel(input)
+	if err != nil {
+		return err
 	}
 
-	channel <- data
+	defer c.sendWG.Done()
 
-	return nil
+	select {
+	case <-c.done:
+		return ErrConveyerClosed
+	case channel <- data:
+		return nil
+	}
 }
 
 func (c *Conveyer) Recv(output string) (string, error) {
@@ -146,6 +158,24 @@ func (c *Conveyer) Recv(output string) (string, error) {
 	}
 
 	return data, nil
+}
+
+func (c *Conveyer) acquireSendChannel(input string) (chan string, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	if c.closed {
+		return nil, ErrConveyerClosed
+	}
+
+	channel, exists := c.channels[input]
+	if !exists {
+		return nil, ErrChanNotFound
+	}
+
+	c.sendWG.Add(1)
+
+	return channel, nil
 }
 
 func (c *Conveyer) getHandlers() []handlerFunc {
@@ -179,17 +209,32 @@ func (c *Conveyer) getOrCreateChannel(name string) chan string {
 	return channel
 }
 
-func (c *Conveyer) closeChannels() {
+func (c *Conveyer) markClosed() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if c.closed {
+		return false
+	}
+
+	c.closed = true
+
+	close(c.done)
+
+	return true
+}
+
+func (c *Conveyer) closeChannels() {
+	if !c.markClosed() {
 		return
 	}
+
+	c.sendWG.Wait()
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
 	for _, channel := range c.channels {
 		close(channel)
 	}
-
-	c.closed = true
 }
