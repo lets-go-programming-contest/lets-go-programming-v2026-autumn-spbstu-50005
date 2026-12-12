@@ -1,7 +1,7 @@
 package wifi_test
 
 import (
-	"errors"
+	"io/fs"
 	"net"
 	"testing"
 
@@ -12,6 +12,7 @@ import (
 )
 
 func TestWiFiService_GetNames(t *testing.T) {
+	t.Parallel()
 	interfaces := []*wifi.Interface{
 		{Name: "wlan0"},
 		{Name: "wlan1"},
@@ -25,6 +26,7 @@ func TestWiFiService_GetNames(t *testing.T) {
 }
 
 func TestWiFiService_GetAddresses(t *testing.T) {
+	t.Parallel()
 	first := net.HardwareAddr{0x02, 0, 0, 0, 0, 2}
 	second := net.HardwareAddr{0x02, 0, 0, 0, 0, 3}
 	interfaces := []*wifi.Interface{
@@ -40,6 +42,7 @@ func TestWiFiService_GetAddresses(t *testing.T) {
 }
 
 func TestWiFiService_EmptyInterfaces(t *testing.T) {
+	t.Parallel()
 	namesClient := NewWiFiHandle(t)
 	namesClient.On("Interfaces").Return(nil, nil).Once()
 	names, err := servicewifi.New(namesClient).GetNames()
@@ -54,7 +57,9 @@ func TestWiFiService_EmptyInterfaces(t *testing.T) {
 }
 
 func TestWiFiService_InterfaceError(t *testing.T) {
-	wantErr := errors.New("interfaces unavailable")
+	t.Parallel()
+
+	wantErr := fs.ErrPermission
 
 	namesClient := NewWiFiHandle(t)
 	namesClient.On("Interfaces").Return(nil, wantErr).Once()

@@ -1,4 +1,4 @@
-package db
+package db_test
 
 import (
 	"database/sql"
@@ -7,21 +7,25 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/require"
+
+	"github.com/estoiko/task-6/internal/db"
 )
 
 func TestDBService_GetNames(t *testing.T) {
-	testNamesQuery(t, "SELECT name FROM users", func(service DBService) ([]string, error) {
+	t.Parallel()
+	testNamesQuery(t, "SELECT name FROM users", func(service db.DBService) ([]string, error) {
 		return service.GetNames()
 	})
 }
 
 func TestDBService_GetUniqueNames(t *testing.T) {
-	testNamesQuery(t, "SELECT DISTINCT name FROM users", func(service DBService) ([]string, error) {
+	t.Parallel()
+	testNamesQuery(t, "SELECT DISTINCT name FROM users", func(service db.DBService) ([]string, error) {
 		return service.GetUniqueNames()
 	})
 }
 
-func testNamesQuery(t *testing.T, statement string, call func(DBService) ([]string, error)) {
+func testNamesQuery(t *testing.T, statement string, call func(db.DBService) ([]string, error)) {
 	t.Helper()
 
 	queryErr := sql.ErrConnDone
@@ -65,6 +69,8 @@ func testNamesQuery(t *testing.T, statement string, call func(DBService) ([]stri
 
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			database, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
 			require.NoError(t, err)
 			t.Cleanup(func() {
@@ -78,17 +84,20 @@ func testNamesQuery(t *testing.T, statement string, call func(DBService) ([]stri
 			} else {
 				expectedQuery.WillReturnRows(testCase.rows).RowsWillBeClosed()
 			}
+
 			mock.ExpectClose()
 
-			got, err := call(New(database))
+			got, err := call(db.New(database))
 			require.Equal(t, testCase.want, got)
-			if testCase.wantErr != nil {
+			switch {
+			case testCase.wantErr != nil:
 				require.ErrorIs(t, err, testCase.wantErr)
-			} else if testCase.wantContext == "" {
+			case testCase.wantContext == "":
 				require.NoError(t, err)
-			} else {
+			default:
 				require.Error(t, err)
 			}
+
 			if testCase.wantContext != "" {
 				require.ErrorContains(t, err, testCase.wantContext)
 			}
