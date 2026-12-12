@@ -45,7 +45,11 @@ func main() {
 			return
 		}
 
-		fmt.Println(line)
+		if _, err := fmt.Fprintln(os.Stdout, line); err != nil {
+			fmt.Fprintln(os.Stderr, "write:", err)
+
+			return
+		}
 	}
 
 	cancel()
