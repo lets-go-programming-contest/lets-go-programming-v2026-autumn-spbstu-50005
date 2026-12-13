@@ -18,7 +18,7 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 
 	var waitGroup sync.WaitGroup
 
-	for _, ch := range inputs {
+	for _, channel := range inputs {
 		waitGroup.Add(1)
 
 		go func(inputChan chan string) {
@@ -44,7 +44,7 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 					}
 				}
 			}
-		}(ch)
+		}(channel)
 	}
 
 	waitGroup.Wait()
