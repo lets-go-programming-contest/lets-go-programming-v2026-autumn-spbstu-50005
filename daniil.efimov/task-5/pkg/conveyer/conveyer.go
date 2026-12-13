@@ -65,10 +65,10 @@ func (c *Conveyer) Run(ctx context.Context) error {
 	c.mu.Lock()
 	if !c.stopped {
 		c.stopped = true
-
-		c.store.closeAll()
 	}
 	c.mu.Unlock()
+
+	c.store.closeAll()
 
 	return err
 }
@@ -77,12 +77,14 @@ func (c *Conveyer) Send(input, data string) error {
 	c.mu.RLock()
 	if c.stopped {
 		c.mu.RUnlock()
-
 		return ErrStopped
 	}
 	c.mu.RUnlock()
 
-	channel := c.store.get(input)
+	channel, err := c.store.lookup(input)
+	if err != nil {
+		return err
+	}
 
 	select {
 	case <-c.engine.stop:
@@ -101,7 +103,10 @@ func (c *Conveyer) Recv(output string) (string, error) {
 		return "", ErrStopped
 	}
 
-	channel := c.store.get(output)
+	channel, err := c.store.lookup(output)
+	if err != nil {
+		return "", err
+	}
 
 	val, ok := <-channel
 	if !ok {

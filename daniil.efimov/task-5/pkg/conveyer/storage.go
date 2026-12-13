@@ -33,6 +33,18 @@ func (s *channelStore) get(name string) chan string {
 	return channel
 }
 
+func (s *channelStore) lookup(name string) (chan string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	channel, ok := s.channels[name]
+	if !ok {
+		return nil, ErrChanNotFound
+	}
+
+	return channel, nil
+}
+
 func (s *channelStore) getMany(names []string) []chan string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
