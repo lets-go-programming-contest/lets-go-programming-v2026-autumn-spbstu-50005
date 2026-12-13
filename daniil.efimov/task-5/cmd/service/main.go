@@ -9,8 +9,10 @@ import (
 	"github.com/EfimovDD06/task-5/pkg/handlers"
 )
 
+const channelSize = 16
+
 func main() {
-	pipeline := conveyer.New(16)
+	pipeline := conveyer.New(channelSize)
 
 	pipeline.RegisterDecorator(handlers.PrefixDecoratorFunc, "input", "decorated")
 	pipeline.RegisterSeparator(handlers.SeparatorFunc, "decorated", []string{"first", "second"})
@@ -20,25 +22,34 @@ func main() {
 	defer cancel()
 
 	runResult := make(chan error, 1)
+
 	go func() {
 		runResult <- pipeline.Run(ctx)
 	}()
 
 	inputs := []string{"hello", "world", "no multiplexer here", "decorated: already"}
+
 	for _, line := range inputs {
 		if err := pipeline.Send("input", line); err != nil {
 			fmt.Fprintln(os.Stderr, "send error:", err)
+
 			return
 		}
 	}
 
-	for i := 0; i < len(inputs)-1; i++ {
+	for range len(inputs) - 1 {
 		line, err := pipeline.Recv("output")
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "recv error:", err)
+
 			return
 		}
-		fmt.Println(line)
+
+		if _, err := fmt.Fprintln(os.Stdout, line); err != nil {
+			fmt.Fprintln(os.Stderr, "write error:", err)
+
+			return
+		}
 	}
 
 	cancel()

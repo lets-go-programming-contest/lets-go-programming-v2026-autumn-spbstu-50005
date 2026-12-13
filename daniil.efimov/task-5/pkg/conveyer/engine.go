@@ -16,8 +16,9 @@ type engine struct {
 
 func newEngine() *engine {
 	return &engine{
-		tasks: make([]task, 0),
-		stop:  make(chan struct{}),
+		tasks:   make([]task, 0),
+		stop:    make(chan struct{}),
+		stopOne: sync.Once{},
 	}
 }
 
@@ -29,25 +30,30 @@ func (e *engine) start(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	var wg sync.WaitGroup
-	var errOnce sync.Once
-	var firstErr error
+	var (
+		waitGroup sync.WaitGroup
+		errOnce   sync.Once
+		firstErr  error
+	)
 
-	for _, t := range e.tasks {
-		wg.Add(1)
+	for _, handler := range e.tasks {
+		waitGroup.Add(1)
+
 		go func(fn task) {
-			defer wg.Done()
+			defer waitGroup.Done()
+
 			if err := fn(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				errOnce.Do(func() {
 					firstErr = err
+
 					cancel()
 				})
 			}
-		}(t)
+		}(handler)
 	}
 
 	<-ctx.Done()
-	wg.Wait()
+	waitGroup.Wait()
 
 	e.stopOne.Do(func() {
 		close(e.stop)

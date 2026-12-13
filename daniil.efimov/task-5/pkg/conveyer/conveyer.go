@@ -14,7 +14,9 @@ var (
 const Undefined = "undefined"
 
 type DecoratorFunc func(ctx context.Context, input chan string, output chan string) error
+
 type MultiplexerFunc func(ctx context.Context, inputs []chan string, output chan string) error
+
 type SeparatorFunc func(ctx context.Context, input chan string, outputs []chan string) error
 
 type Conveyer struct {
@@ -26,29 +28,34 @@ type Conveyer struct {
 
 func New(size int) *Conveyer {
 	return &Conveyer{
-		store:  newChannelStore(size),
-		engine: newEngine(),
+		store:   newChannelStore(size),
+		engine:  newEngine(),
+		mu:      sync.RWMutex{},
+		stopped: false,
 	}
 }
 
 func (c *Conveyer) RegisterDecorator(fn DecoratorFunc, input, output string) {
-	in, out := c.store.get(input), c.store.get(output)
+	inChannel, outChannel := c.store.get(input), c.store.get(output)
+
 	c.engine.add(func(ctx context.Context) error {
-		return fn(ctx, in, out)
+		return fn(ctx, inChannel, outChannel)
 	})
 }
 
 func (c *Conveyer) RegisterMultiplexer(fn MultiplexerFunc, inputs []string, output string) {
-	in, out := c.store.getMany(inputs), c.store.get(output)
+	inChannels, outChannel := c.store.getMany(inputs), c.store.get(output)
+
 	c.engine.add(func(ctx context.Context) error {
-		return fn(ctx, in, out)
+		return fn(ctx, inChannels, outChannel)
 	})
 }
 
 func (c *Conveyer) RegisterSeparator(fn SeparatorFunc, input string, outputs []string) {
-	in, out := c.store.get(input), c.store.getMany(outputs)
+	inChannel, outChannels := c.store.get(input), c.store.getMany(outputs)
+
 	c.engine.add(func(ctx context.Context) error {
-		return fn(ctx, in, out)
+		return fn(ctx, inChannel, outChannels)
 	})
 }
 
@@ -58,6 +65,7 @@ func (c *Conveyer) Run(ctx context.Context) error {
 	c.mu.Lock()
 	if !c.stopped {
 		c.stopped = true
+
 		c.store.closeAll()
 	}
 	c.mu.Unlock()
@@ -69,16 +77,17 @@ func (c *Conveyer) Send(input, data string) error {
 	c.mu.RLock()
 	if c.stopped {
 		c.mu.RUnlock()
+
 		return ErrStopped
 	}
 	c.mu.RUnlock()
 
-	ch := c.store.get(input)
+	channel := c.store.get(input)
 
 	select {
 	case <-c.engine.stop:
 		return ErrStopped
-	case ch <- data:
+	case channel <- data:
 		return nil
 	}
 }
@@ -92,8 +101,9 @@ func (c *Conveyer) Recv(output string) (string, error) {
 		return "", ErrStopped
 	}
 
-	ch := c.store.get(output)
-	val, ok := <-ch
+	channel := c.store.get(output)
+
+	val, ok := <-channel
 	if !ok {
 		return Undefined, nil
 	}

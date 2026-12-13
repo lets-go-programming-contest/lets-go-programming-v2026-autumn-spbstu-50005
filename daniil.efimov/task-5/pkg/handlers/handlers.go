@@ -27,9 +27,11 @@ func PrefixDecoratorFunc(ctx context.Context, input, output chan string) error {
 			if !ok {
 				return nil
 			}
+
 			if hasBannedWord(data, bannedDecorator) {
 				return ErrCantBeDecorated
 			}
+
 			if !trySend(ctx, output, ensurePrefix(data, decoratorPrefix)) {
 				return nil
 			}
@@ -43,6 +45,7 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 	}
 
 	pos := 0
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -51,9 +54,11 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 			if !ok {
 				return nil
 			}
+
 			if !trySend(ctx, outputs[pos%len(outputs)], data) {
 				return nil
 			}
+
 			pos++
 		}
 	}
@@ -64,31 +69,36 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 		return ErrNoInputs
 	}
 
-	wg := sync.WaitGroup{}
-	wg.Add(len(inputs))
+	var waitGroup sync.WaitGroup
 
-	for _, ch := range inputs {
-		go func(in chan string) {
-			defer wg.Done()
+	waitGroup.Add(len(inputs))
+
+	for _, inputChannel := range inputs {
+		go func(source chan string) {
+			defer waitGroup.Done()
+
 			for {
 				select {
 				case <-ctx.Done():
 					return
-				case data, ok := <-in:
+				case data, ok := <-source:
 					if !ok {
 						return
 					}
+
 					if hasBannedWord(data, bannedMultiplex) {
 						continue
 					}
+
 					if !trySend(ctx, output, data) {
 						return
 					}
 				}
 			}
-		}(ch)
+		}(inputChannel)
 	}
 
-	wg.Wait()
+	waitGroup.Wait()
+
 	return nil
 }

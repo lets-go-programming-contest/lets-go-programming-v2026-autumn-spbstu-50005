@@ -5,11 +5,11 @@ import (
 	"strings"
 )
 
-func trySend(ctx context.Context, ch chan string, data string) bool {
+func trySend(ctx context.Context, channel chan string, data string) bool {
 	select {
 	case <-ctx.Done():
 		return false
-	case ch <- data:
+	case channel <- data:
 		return true
 	}
 }

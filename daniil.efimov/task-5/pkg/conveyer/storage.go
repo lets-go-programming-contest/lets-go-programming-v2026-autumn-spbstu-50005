@@ -14,6 +14,7 @@ func newChannelStore(capacity int) *channelStore {
 	}
 
 	return &channelStore{
+		mu:       sync.RWMutex{},
 		channels: make(map[string]chan string),
 		capacity: capacity,
 	}
@@ -23,37 +24,39 @@ func (s *channelStore) get(name string) chan string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	ch, ok := s.channels[name]
+	channel, ok := s.channels[name]
 	if !ok {
-		ch = make(chan string, s.capacity)
-		s.channels[name] = ch
+		channel = make(chan string, s.capacity)
+		s.channels[name] = channel
 	}
 
-	return ch
+	return channel
 }
 
 func (s *channelStore) getMany(names []string) []chan string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	res := make([]chan string, len(names))
-	for i, name := range names {
-		ch, ok := s.channels[name]
+	result := make([]chan string, len(names))
+
+	for index, name := range names {
+		channel, ok := s.channels[name]
 		if !ok {
-			ch = make(chan string, s.capacity)
-			s.channels[name] = ch
+			channel = make(chan string, s.capacity)
+			s.channels[name] = channel
 		}
-		res[i] = ch
+
+		result[index] = channel
 	}
 
-	return res
+	return result
 }
 
 func (s *channelStore) closeAll() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for _, ch := range s.channels {
-		close(ch)
+	for _, channel := range s.channels {
+		close(channel)
 	}
 }
