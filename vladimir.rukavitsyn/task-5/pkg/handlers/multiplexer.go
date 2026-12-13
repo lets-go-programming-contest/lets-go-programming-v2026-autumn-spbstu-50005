@@ -9,19 +9,19 @@ import (
 const noMultiplexerMark = "no multiplexer"
 
 func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan string) error {
-	var wg sync.WaitGroup
+	var waitGroup sync.WaitGroup
 
 	for _, source := range inputs {
-		wg.Add(1)
+		waitGroup.Add(1)
 
 		go func() {
-			defer wg.Done()
+			defer waitGroup.Done()
 
 			forward(ctx, source, output)
 		}()
 	}
 
-	wg.Wait()
+	waitGroup.Wait()
 
 	return nil
 }

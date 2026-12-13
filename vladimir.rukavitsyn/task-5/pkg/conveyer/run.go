@@ -25,16 +25,16 @@ func (c *Conveyer) Run(ctx context.Context) error {
 	}
 
 	var (
-		wg       sync.WaitGroup
-		failOnce sync.Once
-		firstErr error
+		waitGroup sync.WaitGroup
+		failOnce  sync.Once
+		firstErr  error
 	)
 
 	for _, current := range tasks {
-		wg.Add(1)
+		waitGroup.Add(1)
 
 		go func() {
-			defer wg.Done()
+			defer waitGroup.Done()
 
 			err := current(runCtx)
 			if err == nil || isCancel(ctx, err) {
@@ -49,7 +49,7 @@ func (c *Conveyer) Run(ctx context.Context) error {
 		}()
 	}
 
-	wg.Wait()
+	waitGroup.Wait()
 
 	if firstErr != nil {
 		return fmt.Errorf("conveyer run: %w", firstErr)
