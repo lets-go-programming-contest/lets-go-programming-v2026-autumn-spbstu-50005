@@ -48,17 +48,20 @@ type conveyer struct {
 	stopCh   chan struct{}
 }
 
-func New(size int) (*conveyer, error) {
+func New(size int) *conveyer {
 	if size < 0 {
-		return nil, ErrNegSize
+		size = 0
 	}
+
 	return &conveyer{
+		mu:       sync.RWMutex{},
 		channels: make(map[string]chan string),
 		size:     size,
 		handlers: nil,
 		isClosed: false,
+		sendWG:   sync.WaitGroup{},
 		stopCh:   make(chan struct{}),
-	}, nil
+	}
 }
 
 func (c *conveyer) getChannels(name string) chan string {
@@ -85,6 +88,7 @@ func (c *conveyer) Send(input string, data string) error {
 	c.mu.RLock()
 	if c.isClosed {
 		c.mu.RUnlock()
+
 		return ErrConveyerClosed
 	}
 
@@ -92,6 +96,7 @@ func (c *conveyer) Send(input string, data string) error {
 
 	if !exists {
 		c.mu.RUnlock()
+
 		return fmt.Errorf("%w", ErrChanNotFound)
 	}
 
@@ -173,6 +178,23 @@ func (c *conveyer) RegisterSeparator(
 	})
 }
 
+func (c *conveyer) closeChannels() {
+	c.mu.Lock()
+	if !c.isClosed {
+		c.isClosed = true
+		close(c.stopCh)
+	}
+	c.mu.Unlock()
+
+	c.sendWG.Wait()
+
+	c.mu.Lock()
+	for _, channel := range c.channels {
+		close(channel)
+	}
+	c.mu.Unlock()
+}
+
 func (c *conveyer) Run(ctx context.Context) error {
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -192,8 +214,7 @@ func (c *conveyer) Run(ctx context.Context) error {
 		go func(handlerFunc func(context.Context) error) {
 			defer waitGroup.Done()
 
-			err := handlerFunc(runCtx)
-			if err != nil {
+			if err := handlerFunc(runCtx); err != nil {
 				errCh <- err
 
 				cancel()
@@ -229,20 +250,7 @@ func (c *conveyer) Run(ctx context.Context) error {
 		}
 	}
 
-	c.mu.Lock()
-	if !c.isClosed {
-		c.isClosed = true
-		close(c.stopCh)
-	}
-	c.mu.Unlock()
-
-	c.sendWG.Wait()
-
-	c.mu.Lock()
-	for _, channel := range c.channels {
-		close(channel)
-	}
-	c.mu.Unlock()
+	c.closeChannels()
 
 	return runError
 }

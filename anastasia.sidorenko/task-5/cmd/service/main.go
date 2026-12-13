@@ -16,11 +16,8 @@ const (
 )
 
 func main() {
-	conv, err := conveyer.New(channelSize)
-	if err != nil {
-		log.Printf("Failed to create conveyer: %v", err)
-		return
-	}
+	conv := conveyer.New(channelSize)
+
 	conv.RegisterDecorator(handlers.PrefixDecoratorFunc, "input", "decorated")
 	conv.RegisterSeparator(handlers.SeparatorFunc, "decorated", []string{"chan1", "chan2"})
 	conv.RegisterMultiplexer(handlers.MultiplexerFunc, []string{"chan1", "chan2"}, "output")
