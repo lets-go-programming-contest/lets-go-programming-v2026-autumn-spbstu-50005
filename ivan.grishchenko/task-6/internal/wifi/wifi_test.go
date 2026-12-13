@@ -1,7 +1,8 @@
-package wifi
+package wifi_test
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"testing"
 
@@ -9,6 +10,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+
+	"task-6/internal/wifi"
+)
+
+var (
+	errWiFi      = errors.New("wifi error")
+	errWiFiWrap  = fmt.Errorf("wrapped: %w", errWiFi)
 )
 
 type MockWiFiHandle struct {
@@ -17,15 +25,26 @@ type MockWiFiHandle struct {
 
 func (m *MockWiFiHandle) Interfaces() ([]*mdwifi.Interface, error) {
 	args := m.Called()
+
 	var ifaces []*mdwifi.Interface
-	if args.Get(0) != nil {
-		ifaces = args.Get(0).([]*mdwifi.Interface)
+
+	raw := args.Get(0)
+	if raw != nil {
+		casted, ok := raw.([]*mdwifi.Interface)
+		if ok {
+			ifaces = casted
+		}
 	}
+
 	return ifaces, args.Error(1)
 }
 
 func TestWiFiService_GetAddresses(t *testing.T) {
+	t.Parallel()
+
 	t.Run("success", func(t *testing.T) {
+		t.Parallel()
+
 		mac1 := net.HardwareAddr{0x00, 0x11, 0x22, 0x33, 0x44, 0x55}
 		mac2 := net.HardwareAddr{0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb}
 
@@ -35,7 +54,7 @@ func TestWiFiService_GetAddresses(t *testing.T) {
 			{Name: "wlan1", HardwareAddr: mac2},
 		}, nil)
 
-		svc := New(m)
+		svc := wifi.New(m)
 		got, err := svc.GetAddresses()
 
 		require.NoError(t, err)
@@ -44,10 +63,12 @@ func TestWiFiService_GetAddresses(t *testing.T) {
 	})
 
 	t.Run("interfaces error", func(t *testing.T) {
-		m := new(MockWiFiHandle)
-		m.On("Interfaces").Return(nil, errors.New("wifi error"))
+		t.Parallel()
 
-		svc := New(m)
+		m := new(MockWiFiHandle)
+		m.On("Interfaces").Return(nil, errWiFiWrap)
+
+		svc := wifi.New(m)
 		got, err := svc.GetAddresses()
 
 		require.Error(t, err)
@@ -58,14 +79,18 @@ func TestWiFiService_GetAddresses(t *testing.T) {
 }
 
 func TestWiFiService_GetNames(t *testing.T) {
+	t.Parallel()
+
 	t.Run("success", func(t *testing.T) {
+		t.Parallel()
+
 		m := new(MockWiFiHandle)
 		m.On("Interfaces").Return([]*mdwifi.Interface{
 			{Name: "wlan0"},
 			{Name: "wlan1"},
 		}, nil)
 
-		svc := New(m)
+		svc := wifi.New(m)
 		got, err := svc.GetNames()
 
 		require.NoError(t, err)
@@ -74,10 +99,12 @@ func TestWiFiService_GetNames(t *testing.T) {
 	})
 
 	t.Run("interfaces error", func(t *testing.T) {
-		m := new(MockWiFiHandle)
-		m.On("Interfaces").Return(nil, errors.New("wifi error"))
+		t.Parallel()
 
-		svc := New(m)
+		m := new(MockWiFiHandle)
+		m.On("Interfaces").Return(nil, errWiFiWrap)
+
+		svc := wifi.New(m)
 		got, err := svc.GetNames()
 
 		require.Error(t, err)
