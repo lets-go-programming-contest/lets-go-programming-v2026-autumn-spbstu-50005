@@ -1,8 +1,10 @@
-package wifi_test
+package wifi
 
 import (
 	"errors"
+	"fmt"
 	"net"
+	wifi "task-6/internal/wifi"
 	"testing"
 
 	mdwifi "github.com/mdlayher/wifi"
