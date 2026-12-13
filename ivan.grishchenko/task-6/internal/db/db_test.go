@@ -2,7 +2,6 @@ package db_test
 
 import (
 	"errors"
-	"fmt"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -13,10 +12,8 @@ import (
 )
 
 var (
-	errDBDown   = errors.New("db down")
-	errRowRead  = errors.New("row read failed")
-	errWrapped  = fmt.Errorf("wrapped: %w", errDBDown)
-	errRowWrap  = fmt.Errorf("wrapped: %w", errRowRead)
+	errDBDown  = errors.New("db down")
+	errRowRead = errors.New("row read failed")
 )
 
 func TestDBService_GetNames(t *testing.T) {
@@ -52,7 +49,7 @@ func TestDBService_GetNames(t *testing.T) {
 
 		defer sqlDB.Close()
 
-		mock.ExpectQuery("SELECT name FROM users").WillReturnError(errWrapped)
+		mock.ExpectQuery("SELECT name FROM users").WillReturnError(errDBDown)
 
 		svc := db.New(sqlDB)
 		got, err := svc.GetNames()
@@ -93,7 +90,7 @@ func TestDBService_GetNames(t *testing.T) {
 
 		rows := sqlmock.NewRows([]string{"name"}).
 			AddRow("Alice").
-			RowError(0, errRowWrap)
+			RowError(0, errRowRead)
 
 		mock.ExpectQuery("SELECT name FROM users").WillReturnRows(rows)
 
@@ -140,7 +137,7 @@ func TestDBService_GetUniqueNames(t *testing.T) {
 
 		defer sqlDB.Close()
 
-		mock.ExpectQuery("SELECT DISTINCT name FROM users").WillReturnError(errWrapped)
+		mock.ExpectQuery("SELECT DISTINCT name FROM users").WillReturnError(errDBDown)
 
 		svc := db.New(sqlDB)
 		got, err := svc.GetUniqueNames()
@@ -181,7 +178,7 @@ func TestDBService_GetUniqueNames(t *testing.T) {
 
 		rows := sqlmock.NewRows([]string{"name"}).
 			AddRow("Alice").
-			RowError(0, errRowWrap)
+			RowError(0, errRowRead)
 
 		mock.ExpectQuery("SELECT DISTINCT name FROM users").WillReturnRows(rows)
 
