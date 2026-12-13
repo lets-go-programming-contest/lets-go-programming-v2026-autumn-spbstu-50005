@@ -142,6 +142,7 @@ func (c *Conveyer) Run(ctx context.Context) error {
 			errOnce.Do(func() {
 				firstErr = err
 				errCh <- err
+
 				cancel()
 			})
 		}(handler)
