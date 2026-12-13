@@ -30,6 +30,7 @@ func main() {
 	for _, item := range items {
 		if err := conv.Send("input", item); err != nil {
 			fmt.Fprintln(os.Stderr, "send error:", err)
+
 			return
 		}
 	}
@@ -38,11 +39,13 @@ func main() {
 		out, err := conv.Recv("output")
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "recv error:", err)
+
 			return
 		}
 
 		if _, err := fmt.Fprintln(os.Stdout, out); err != nil {
 			fmt.Fprintln(os.Stderr, "print error:", err)
+
 			return
 		}
 	}
