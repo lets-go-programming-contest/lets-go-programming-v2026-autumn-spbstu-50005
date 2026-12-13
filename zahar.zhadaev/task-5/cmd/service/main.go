@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"os"
 
-	"task-5/pkg/conveyer"
-	"task-5/pkg/handlers"
+	"github.com/Zahar-Z-V/task-5/pkg/conveyer"
+	"github.com/Zahar-Z-V/task-5/pkg/handlers"
 )
 
 const bufSize = 16
