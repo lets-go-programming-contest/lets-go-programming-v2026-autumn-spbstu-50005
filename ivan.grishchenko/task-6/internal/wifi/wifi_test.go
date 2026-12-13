@@ -14,10 +14,7 @@ import (
 	"task-6/internal/wifi"
 )
 
-var (
-	errWiFi      = errors.New("wifi error")
-	errWiFiWrap  = fmt.Errorf("wrapped: %w", errWiFi)
-)
+var errWiFi = errors.New("wifi error")
 
 type MockWiFiHandle struct {
 	mock.Mock
@@ -36,7 +33,12 @@ func (m *MockWiFiHandle) Interfaces() ([]*mdwifi.Interface, error) {
 		}
 	}
 
-	return ifaces, args.Error(1)
+	var err error
+	if mockErr := args.Error(1); mockErr != nil {
+		err = fmt.Errorf("mock interfaces: %w", mockErr)
+	}
+
+	return ifaces, err
 }
 
 func TestWiFiService_GetAddresses(t *testing.T) {
@@ -66,7 +68,7 @@ func TestWiFiService_GetAddresses(t *testing.T) {
 		t.Parallel()
 
 		m := new(MockWiFiHandle)
-		m.On("Interfaces").Return(nil, errWiFiWrap)
+		m.On("Interfaces").Return(nil, errWiFi)
 
 		svc := wifi.New(m)
 		got, err := svc.GetAddresses()
@@ -102,7 +104,7 @@ func TestWiFiService_GetNames(t *testing.T) {
 		t.Parallel()
 
 		m := new(MockWiFiHandle)
-		m.On("Interfaces").Return(nil, errWiFiWrap)
+		m.On("Interfaces").Return(nil, errWiFi)
 
 		svc := wifi.New(m)
 		got, err := svc.GetNames()
