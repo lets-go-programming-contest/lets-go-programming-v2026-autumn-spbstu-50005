@@ -7,9 +7,15 @@ import (
 	"sync"
 )
 
+const (
+	NoDecorator     = "no decorator"
+	DecoratedPrefix = "decorated: "
+	NoMultiplexer   = "no multiplexer"
+)
+
 var (
 	ErrCanNotBeDecorated = errors.New("can't be decorated")
-	ErrNoOutputChannels  = errors.New("no outputs channels")
+	ErrNoChannels        = errors.New("no channels")
 )
 
 func PrefixDecoratorFunc(ctx context.Context, input chan string, output chan string) error {
@@ -22,12 +28,12 @@ func PrefixDecoratorFunc(ctx context.Context, input chan string, output chan str
 				return nil
 			}
 
-			if strings.Contains(data, "no decorator") {
+			if strings.Contains(data, NoDecorator) {
 				return ErrCanNotBeDecorated
 			}
 
-			if !strings.HasPrefix(data, "decorated: ") {
-				data = "decorated: " + data
+			if !strings.HasPrefix(data, DecoratedPrefix) {
+				data = DecoratedPrefix + data
 			}
 
 			select {
@@ -41,7 +47,7 @@ func PrefixDecoratorFunc(ctx context.Context, input chan string, output chan str
 
 func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string) error {
 	if len(outputs) == 0 {
-		return ErrNoOutputChannels
+		return ErrNoChannels
 	}
 
 	index := 0
@@ -70,6 +76,10 @@ func MultiplexerFunc(
 	inputs []chan string,
 	output chan string,
 ) error {
+	if len(inputs) == 0 {
+		return ErrNoChannels
+	}
+
 	merged := make(chan string)
 	done := make(chan struct{})
 
@@ -136,7 +146,7 @@ func forwardMerged(
 				return nil
 			}
 
-			if strings.Contains(data, "no multiplexer") {
+			if strings.Contains(data, NoMultiplexer) {
 				continue
 			}
 
