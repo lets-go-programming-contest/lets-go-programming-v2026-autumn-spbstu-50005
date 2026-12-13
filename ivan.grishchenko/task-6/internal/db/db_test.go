@@ -10,7 +10,6 @@ import (
 
 	"task-6/internal/db"
 )
-
 var (
 	errDBDown  = errors.New("db down")
 	errRowRead = errors.New("row read failed")
