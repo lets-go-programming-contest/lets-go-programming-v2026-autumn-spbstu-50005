@@ -74,13 +74,6 @@ func (c *Conveyer) Run(ctx context.Context) error {
 }
 
 func (c *Conveyer) Send(input, data string) error {
-	c.mu.RLock()
-	if c.stopped {
-		c.mu.RUnlock()
-		return ErrStopped
-	}
-	c.mu.RUnlock()
-
 	channel, err := c.store.lookup(input)
 	if err != nil {
 		return err
@@ -88,6 +81,7 @@ func (c *Conveyer) Send(input, data string) error {
 
 	select {
 	case <-c.engine.stop:
+
 		return ErrStopped
 	case channel <- data:
 		return nil
@@ -95,14 +89,6 @@ func (c *Conveyer) Send(input, data string) error {
 }
 
 func (c *Conveyer) Recv(output string) (string, error) {
-	c.mu.RLock()
-	stopped := c.stopped
-	c.mu.RUnlock()
-
-	if stopped {
-		return "", ErrStopped
-	}
-
 	channel, err := c.store.lookup(output)
 	if err != nil {
 		return "", err
