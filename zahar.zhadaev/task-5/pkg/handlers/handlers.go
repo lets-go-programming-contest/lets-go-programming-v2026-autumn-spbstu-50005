@@ -75,18 +75,18 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 		return ErrNoInputs
 	}
 
-	var wg sync.WaitGroup
+	var waitGroup sync.WaitGroup
 
-	for _, ch := range inputs {
-		wg.Add(1)
+	for _, channel := range inputs {
+		waitGroup.Add(1)
 
 		go func(src chan string) {
-			defer wg.Done()
+			defer waitGroup.Done()
 			pipeStream(ctx, src, output)
-		}(ch)
+		}(channel)
 	}
 
-	wg.Wait()
+	waitGroup.Wait()
 
 	return nil
 }
@@ -112,11 +112,11 @@ func pipeStream(ctx context.Context, src chan string, dst chan string) {
 	}
 }
 
-func sendString(ctx context.Context, ch chan string, val string) bool {
+func sendString(ctx context.Context, channel chan string, val string) bool {
 	select {
 	case <-ctx.Done():
 		return false
-	case ch <- val:
+	case channel <- val:
 		return true
 	}
 }
