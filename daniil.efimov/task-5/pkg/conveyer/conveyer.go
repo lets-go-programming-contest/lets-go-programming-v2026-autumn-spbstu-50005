@@ -81,7 +81,6 @@ func (c *Conveyer) Send(input, data string) error {
 
 	select {
 	case <-c.engine.stop:
-
 		return ErrStopped
 	case channel <- data:
 		return nil
