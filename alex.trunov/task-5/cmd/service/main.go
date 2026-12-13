@@ -10,8 +10,8 @@ import (
 	"strings"
 	"syscall"
  
-	"github.com/AlEx-Truno/task-5/conveyer"
-	"github.com/AlEx-Truno/task-5/handlers"
+	"github.com/AlEx-Truno/task-5/pkg/conveyer"
+	"github.com/AlEx-Truno/task-5/pkg/handlers"
 )
  
 const bufferSize = 10
