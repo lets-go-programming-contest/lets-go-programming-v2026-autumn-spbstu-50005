@@ -2,12 +2,12 @@ package db_test
 
 import (
 	"errors"
-	"task-6/internal/db"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"task-6/internal/db"
 )
 
 var (
