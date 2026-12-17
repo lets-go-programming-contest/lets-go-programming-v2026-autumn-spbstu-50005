@@ -76,6 +76,7 @@ func TestGetAddresses(t *testing.T) {
 		}
 
 		expectedAddrs := extractAddrs(ifaces)
+
 		require.NoError(t, err, msgNoErr, i)
 		require.Equal(t, expectedAddrs, actualAddrs, msgExpectedAddrs, i, expectedAddrs, actualAddrs)
 	}
@@ -102,6 +103,7 @@ func TestGetNames(t *testing.T) {
 		}
 
 		expectedNames := extractNames(ifaces)
+
 		require.NoError(t, err, msgNoErr, i)
 		require.Equal(t, expectedNames, actualNames, msgExpectedNames, i, expectedNames, actualNames)
 	}
