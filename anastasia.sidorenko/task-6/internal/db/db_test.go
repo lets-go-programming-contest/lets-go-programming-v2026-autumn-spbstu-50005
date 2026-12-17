@@ -82,6 +82,7 @@ func mockRows(row rowsDBTest) *sqlmock.Rows {
 
 	if row.scanErr {
 		rows.AddRow(nil)
+
 		return rows
 	}
 
@@ -101,6 +102,7 @@ func setupQueryMock(mock sqlmock.Sqlmock, row rowsDBTest) {
 	exp := mock.ExpectQuery(row.query)
 	if row.errExp != nil {
 		exp.WillReturnError(row.errExp)
+
 		return
 	}
 	exp.WillReturnRows(mockRows(row))
@@ -110,12 +112,14 @@ func requireQueryResult(t *testing.T, row rowsDBTest, index int, names []string,
 	if row.errExp != nil {
 		require.ErrorIs(t, err, row.errExp, msgExpectedErr, index, row.errExp, err)
 		require.Nil(t, names, msgNilNames, index)
+
 		return
 	}
 
 	if row.scanErr || row.rowErr {
 		require.Error(t, err, msgScanOrRowErr, index)
 		require.Nil(t, names, msgNilNames, index)
+
 		return
 	}
 
