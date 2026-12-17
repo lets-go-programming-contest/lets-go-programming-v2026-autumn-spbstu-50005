@@ -28,35 +28,42 @@ const (
 	msgExpectedNames = "row: %d, expected names: %v, actual names: %v"
 )
 
+var ErrInterfaces = errors.New(errInterfaces)
+
 type rowTestSysInfo struct {
 	addrs       []string
 	errExpected error
 }
 
-var testTable = []rowTestSysInfo{
-	{
-		addrs: []string{macFirst, macSecond},
-	},
-	{
-		addrs: []string{},
-	},
-	{
-		addrs: nil,
-	},
-	{
-		addrs: []string{macFirst, macInvalid, macSecond},
-	},
-	{
-		errExpected: errors.New(errInterfaces),
-	},
+func getTestTable() []rowTestSysInfo {
+	return []rowTestSysInfo{
+		{
+			addrs: []string{macFirst, macSecond},
+		},
+		{
+			addrs: []string{},
+		},
+		{
+			addrs: nil,
+		},
+		{
+			addrs: []string{macFirst, macInvalid, macSecond},
+		},
+		{
+			errExpected: ErrInterfaces,
+		},
+	}
 }
 
 func TestGetAddresses(t *testing.T) {
+	t.Parallel()
+
 	mockWifi := NewWiFiHandle(t)
 	wifiService := myWifi.New(mockWifi)
 
-	for i, row := range testTable {
+	for i, row := range getTestTable() {
 		ifaces := mockIfaces(row.addrs)
+
 		mockWifi.On("Interfaces").Unset()
 		mockWifi.On("Interfaces").Return(ifaces, row.errExpected)
 
@@ -64,6 +71,7 @@ func TestGetAddresses(t *testing.T) {
 		if row.errExpected != nil {
 			require.ErrorIs(t, err, row.errExpected, msgExpectedErr, i, row.errExpected, err)
 			require.ErrorContains(t, err, errWrapGetting, msgErrWrap, i)
+
 			continue
 		}
 
@@ -74,11 +82,14 @@ func TestGetAddresses(t *testing.T) {
 }
 
 func TestGetNames(t *testing.T) {
+	t.Parallel()
+
 	mockWifi := NewWiFiHandle(t)
 	wifiService := myWifi.New(mockWifi)
 
-	for i, row := range testTable {
+	for i, row := range getTestTable() {
 		ifaces := mockIfaces(row.addrs)
+
 		mockWifi.On("Interfaces").Unset()
 		mockWifi.On("Interfaces").Return(ifaces, row.errExpected)
 
@@ -86,6 +97,7 @@ func TestGetNames(t *testing.T) {
 		if row.errExpected != nil {
 			require.ErrorIs(t, err, row.errExpected, msgExpectedErr, i, row.errExpected, err)
 			require.ErrorContains(t, err, errWrapGetting, msgErrWrap, i)
+
 			continue
 		}
 
@@ -96,7 +108,7 @@ func TestGetNames(t *testing.T) {
 }
 
 func mockIfaces(addrs []string) []*mdlayherWifi.Interface {
-	var interfaces []*mdlayherWifi.Interface
+	interfaces := make([]*mdlayherWifi.Interface, 0, len(addrs))
 
 	for i, addrStr := range addrs {
 		hwAddr := parseMac(addrStr)
@@ -113,6 +125,7 @@ func mockIfaces(addrs []string) []*mdlayherWifi.Interface {
 			Type:         mdlayherWifi.InterfaceTypeAPVLAN,
 			Frequency:    0,
 		}
+
 		interfaces = append(interfaces, iface)
 	}
 
@@ -124,6 +137,7 @@ func extractAddrs(ifaces []*mdlayherWifi.Interface) []net.HardwareAddr {
 	for _, iface := range ifaces {
 		addrs = append(addrs, iface.HardwareAddr)
 	}
+
 	return addrs
 }
 
@@ -132,6 +146,7 @@ func extractNames(ifaces []*mdlayherWifi.Interface) []string {
 	for _, iface := range ifaces {
 		names = append(names, iface.Name)
 	}
+
 	return names
 }
 
@@ -140,5 +155,6 @@ func parseMac(macStr string) net.HardwareAddr {
 	if err != nil {
 		return nil
 	}
+
 	return hwAddr
 }

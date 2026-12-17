@@ -1,20 +1,19 @@
-package db
+package db_test
 
 import (
 	"errors"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	myDB "github.com/sidorenkoanastasia-ca/task-6/internal/db"
 	"github.com/stretchr/testify/require"
 )
 
 const (
-	colName = "name"
+	colName        = "name"
+	sampleUserName = "Иван"
 
 	errFailCreating = "can't create a mock of database: %s"
-	errQueryFailed  = "expected query error"
-	errRowScan      = "row scan error"
-	errRowsIter     = "rows iteration error"
 
 	queryGetNames       = "SELECT name FROM users"
 	queryGetUniqueNames = "SELECT DISTINCT name FROM users"
@@ -24,6 +23,12 @@ const (
 	msgScanOrRowErr  = "row: %d, expected error from scan or rows.Err"
 	msgNoErr         = "row: %d, error must be nil"
 	msgExpectedNames = "row: %d, expected names: %v, actual names: %v"
+	msgExpectations  = "row: %d, unmet sqlmock expectations: %w"
+)
+
+var (
+	errQueryFailed = errors.New("expected query error")
+	errRowsIter    = errors.New("rows iteration error")
 )
 
 type rowsDBTest struct {
@@ -34,47 +39,54 @@ type rowsDBTest struct {
 	rowErr  bool
 }
 
-var testTable = []rowsDBTest{
-	{
-		query: queryGetNames,
-		names: []string{"Иван", "Василий", "Анна", "Леонид", "Лара2"},
-	},
-	{
-		query: queryGetUniqueNames,
-		names: []string{"Иван", "Анна"},
-	},
-	{
-		query: queryGetNames,
-		names: nil,
-	},
-	{
-		query: queryGetUniqueNames,
-		names: nil,
-	},
-	{
-		query:  queryGetNames,
-		errExp: errors.New(errQueryFailed),
-	},
-	{
-		query:  queryGetUniqueNames,
-		errExp: errors.New(errQueryFailed),
-	},
-	{
-		query:   queryGetNames,
-		scanErr: true,
-	},
-	{
-		query:   queryGetUniqueNames,
-		scanErr: true,
-	},
-	{
-		query:  queryGetNames,
-		rowErr: true,
-	},
-	{
-		query:  queryGetUniqueNames,
-		rowErr: true,
-	},
+func getNamesTestTable() []rowsDBTest {
+	return []rowsDBTest{
+		{
+			query: queryGetNames,
+			names: []string{"Иван", "Василий", "Анна", "Леонид", "Лара2"},
+		},
+		{
+			query: queryGetNames,
+			names: nil,
+		},
+		{
+			query:  queryGetNames,
+			errExp: errQueryFailed,
+		},
+		{
+			query:   queryGetNames,
+			scanErr: true,
+		},
+		{
+			query:  queryGetNames,
+			rowErr: true,
+		},
+	}
+}
+
+func getUniqueNamesTestTable() []rowsDBTest {
+	return []rowsDBTest{
+		{
+			query: queryGetUniqueNames,
+			names: []string{"Иван", "Анна"},
+		},
+		{
+			query: queryGetUniqueNames,
+			names: nil,
+		},
+		{
+			query:  queryGetUniqueNames,
+			errExp: errQueryFailed,
+		},
+		{
+			query:   queryGetUniqueNames,
+			scanErr: true,
+		},
+		{
+			query:  queryGetUniqueNames,
+			rowErr: true,
+		},
+	}
 }
 
 func mockRows(row rowsDBTest) *sqlmock.Rows {
@@ -91,8 +103,8 @@ func mockRows(row rowsDBTest) *sqlmock.Rows {
 	}
 
 	if row.rowErr {
-		rows.AddRow("Иван")
-		rows.RowError(0, errors.New(errRowsIter))
+		rows.AddRow(sampleUserName)
+		rows.RowError(0, errRowsIter)
 	}
 
 	return rows
@@ -105,10 +117,13 @@ func setupQueryMock(mock sqlmock.Sqlmock, row rowsDBTest) {
 
 		return
 	}
+
 	exp.WillReturnRows(mockRows(row))
 }
 
 func requireQueryResult(t *testing.T, row rowsDBTest, index int, names []string, err error) {
+	t.Helper()
+
 	if row.errExp != nil {
 		require.ErrorIs(t, err, row.errExp, msgExpectedErr, index, row.errExp, err)
 		require.Nil(t, names, msgNilNames, index)
@@ -128,41 +143,53 @@ func requireQueryResult(t *testing.T, row rowsDBTest, index int, names []string,
 }
 
 func TestGetNames(t *testing.T) {
+	t.Parallel()
+
 	mockDB, mock, err := sqlmock.New()
 	if err != nil {
 		require.FailNow(t, errFailCreating, err.Error())
 	}
+
 	defer mockDB.Close()
 
-	service := New(mockDB)
+	service := myDB.New(mockDB)
 
-	for i, row := range testTable {
+	for i, row := range getNamesTestTable() {
 		if row.query != queryGetNames {
 			continue
 		}
+
 		setupQueryMock(mock, row)
+
 		names, callErr := service.GetNames()
+
 		requireQueryResult(t, row, i, names, callErr)
-		require.NoError(t, mock.ExpectationsWereMet())
+		require.NoError(t, mock.ExpectationsWereMet(), msgExpectations, i)
 	}
 }
 
 func TestGetUniqueNames(t *testing.T) {
+	t.Parallel()
+
 	mockDB, mock, err := sqlmock.New()
 	if err != nil {
 		require.FailNow(t, errFailCreating, err.Error())
 	}
+
 	defer mockDB.Close()
 
-	service := New(mockDB)
+	service := myDB.New(mockDB)
 
-	for i, row := range testTable {
+	for i, row := range getUniqueNamesTestTable() {
 		if row.query != queryGetUniqueNames {
 			continue
 		}
+
 		setupQueryMock(mock, row)
+
 		names, callErr := service.GetUniqueNames()
+
 		requireQueryResult(t, row, i, names, callErr)
-		require.NoError(t, mock.ExpectationsWereMet())
+		require.NoError(t, mock.ExpectationsWereMet(), msgExpectations, i)
 	}
 }
