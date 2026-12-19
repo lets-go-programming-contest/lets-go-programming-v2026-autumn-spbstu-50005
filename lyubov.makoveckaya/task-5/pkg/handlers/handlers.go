@@ -27,12 +27,15 @@ func PrefixDecoratorFunc(ctx context.Context, input chan string, output chan str
 			if !ok {
 				return nil
 			}
+
 			if strings.Contains(data, NoDecorator) {
 				return ErrCanNotBeDecorated
 			}
+
 			if !strings.HasPrefix(data, DecoratedPrefix) {
 				data = DecoratedPrefix + data
 			}
+
 			select {
 			case <-ctx.Done():
 				return nil
@@ -48,6 +51,7 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 	}
 
 	index := 0
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -56,6 +60,7 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 			if !ok {
 				return nil
 			}
+
 			select {
 			case <-ctx.Done():
 				return nil
@@ -73,18 +78,20 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 
 	merged := make(chan string)
 	done := make(chan struct{})
-	var wg sync.WaitGroup
+
+	var waitGroup sync.WaitGroup
 
 	for _, input := range inputs {
-		wg.Add(1)
-		go func(in chan string) {
-			defer wg.Done()
-			forwardInput(ctx, in, merged)
+		waitGroup.Add(1)
+
+		go func(source chan string) {
+			defer waitGroup.Done()
+			forwardInput(ctx, source, merged)
 		}(input)
 	}
 
 	go func() {
-		wg.Wait()
+		waitGroup.Wait()
 		close(merged)
 		close(done)
 	}()
@@ -101,6 +108,7 @@ func forwardInput(ctx context.Context, input chan string, merged chan string) {
 			if !ok {
 				return
 			}
+
 			select {
 			case <-ctx.Done():
 				return
@@ -115,18 +123,23 @@ func forwardMerged(ctx context.Context, merged chan string, done chan struct{}, 
 		select {
 		case <-ctx.Done():
 			<-done
+
 			return nil
 		case data, ok := <-merged:
 			if !ok {
 				<-done
+
 				return nil
 			}
+
 			if strings.Contains(data, NoMultiplexer) {
 				continue
 			}
+
 			select {
 			case <-ctx.Done():
 				<-done
+
 				return nil
 			case output <- data:
 			}
