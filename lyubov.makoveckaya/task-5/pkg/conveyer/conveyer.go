@@ -1,0 +1,241 @@
+package conveyer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+)
+
+const undefined = "undefined"
+
+var (
+	ErrChanNotFound   = errors.New("chan not found")
+	ErrConveyerClosed = errors.New("conveyer is closed")
+)
+
+type Conveyer interface {
+	RegisterDecorator(
+		fn func(ctx context.Context, input chan string, output chan string) error,
+		input string,
+		output string,
+	)
+	RegisterMultiplexer(
+		fn func(ctx context.Context, inputs []chan string, output chan string) error,
+		inputs []string,
+		output string,
+	)
+	RegisterSeparator(
+		fn func(ctx context.Context, input chan string, outputs []chan string) error,
+		input string,
+		outputs []string,
+	)
+	Run(ctx context.Context) error
+	Send(input string, data string) error
+	Recv(output string) (string, error)
+}
+
+type conveyer struct {
+	mu       sync.RWMutex
+	channels map[string]chan string
+	size     int
+	handlers []func(context.Context) error
+	isClosed bool
+	sendWG   sync.WaitGroup
+	stopCh   chan struct{}
+}
+
+func New(size int) *conveyer {
+	if size < 0 {
+		size = 0
+	}
+
+	return &conveyer{
+		channels: make(map[string]chan string),
+		size:     size,
+		stopCh:   make(chan struct{}),
+	}
+}
+
+func (c *conveyer) ensureChannel(name string) chan string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	ch, exists := c.channels[name]
+	if !exists {
+		ch = make(chan string, c.size)
+		c.channels[name] = ch
+	}
+
+	return ch
+}
+
+func (c *conveyer) register(fn func(context.Context) error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.handlers = append(c.handlers, fn)
+}
+
+func (c *conveyer) RegisterDecorator(
+	fn func(ctx context.Context, input chan string, output chan string) error,
+	input string,
+	output string,
+) {
+	inCh := c.ensureChannel(input)
+	outCh := c.ensureChannel(output)
+
+	c.register(func(ctx context.Context) error {
+		return fn(ctx, inCh, outCh)
+	})
+}
+
+func (c *conveyer) RegisterMultiplexer(
+	fn func(ctx context.Context, inputs []chan string, output chan string) error,
+	inputs []string,
+	output string,
+) {
+	inChs := make([]chan string, len(inputs))
+	for i, name := range inputs {
+		inChs[i] = c.ensureChannel(name)
+	}
+	outCh := c.ensureChannel(output)
+
+	c.register(func(ctx context.Context) error {
+		return fn(ctx, inChs, outCh)
+	})
+}
+
+func (c *conveyer) RegisterSeparator(
+	fn func(ctx context.Context, input chan string, outputs []chan string) error,
+	input string,
+	outputs []string,
+) {
+	inCh := c.ensureChannel(input)
+	outChs := make([]chan string, len(outputs))
+	for i, name := range outputs {
+		outChs[i] = c.ensureChannel(name)
+	}
+
+	c.register(func(ctx context.Context) error {
+		return fn(ctx, inCh, outChs)
+	})
+}
+
+func (c *conveyer) Send(input string, data string) error {
+	c.mu.RLock()
+	if c.isClosed {
+		c.mu.RUnlock()
+		return ErrConveyerClosed
+	}
+
+	ch, exists := c.channels[input]
+	if !exists {
+		c.mu.RUnlock()
+		return fmt.Errorf("%w: %s", ErrChanNotFound, input)
+	}
+
+	c.sendWG.Add(1)
+	stopCh := c.stopCh
+	c.mu.RUnlock()
+
+	defer c.sendWG.Done()
+
+	select {
+	case <-stopCh:
+		return ErrConveyerClosed
+	case ch <- data:
+		return nil
+	}
+}
+
+func (c *conveyer) Recv(output string) (string, error) {
+	c.mu.RLock()
+	ch, exists := c.channels[output]
+	c.mu.RUnlock()
+
+	if !exists {
+		return "", fmt.Errorf("%w: %s", ErrChanNotFound, output)
+	}
+
+	data, ok := <-ch
+	if !ok {
+		return undefined, nil
+	}
+
+	return data, nil
+}
+
+func (c *conveyer) closeChannels() {
+	c.mu.Lock()
+	if !c.isClosed {
+		c.isClosed = true
+		close(c.stopCh)
+	}
+	c.mu.Unlock()
+
+	c.sendWG.Wait()
+
+	c.mu.Lock()
+	for _, ch := range c.channels {
+		close(ch)
+	}
+	c.mu.Unlock()
+}
+
+func (c *conveyer) Run(ctx context.Context) error {
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	c.mu.RLock()
+	handlers := make([]func(context.Context) error, len(c.handlers))
+	copy(handlers, c.handlers)
+	c.mu.RUnlock()
+
+	var wg sync.WaitGroup
+	errCh := make(chan error, len(handlers))
+
+	for _, handler := range handlers {
+		wg.Add(1)
+		go func(fn func(context.Context) error) {
+			defer wg.Done()
+			if err := fn(runCtx); err != nil {
+				select {
+				case errCh <- err:
+				default:
+				}
+				cancel()
+			}
+		}(handler)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+
+	var runErr error
+	select {
+	case <-ctx.Done():
+		runErr = nil
+	case err := <-errCh:
+		runErr = err
+	case <-done:
+	}
+
+	cancel()
+	<-done
+
+	if runErr == nil {
+		select {
+		case err := <-errCh:
+			runErr = err
+		default:
+		}
+	}
+
+	c.closeChannels()
+
+	return runErr
+}
