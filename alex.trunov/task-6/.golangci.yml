@@ -1,0 +1,31 @@
+version: "2"
+
+run:
+  tests: true
+  timeout: 5m
+
+linters:
+  default: none
+  enable:
+    - bidichk
+    - durationcheck
+    - errcheck
+    - exhaustive
+    - godot
+    - govet
+    - ineffassign
+    - misspell
+    - predeclared
+    - reassign
+    - revive
+    - staticcheck
+    - unused
+    - whitespace
+  settings:
+    exhaustive:
+      default-signifies-exhaustive: true
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
