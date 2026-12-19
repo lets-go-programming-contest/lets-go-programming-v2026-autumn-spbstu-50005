@@ -14,6 +14,7 @@ const (
 	minTemperature = 15
 	maxTemperature = 30
 	invalidTemp    = -1
+	expectedParts  = 2
 
 	maxDepartments = 1000
 	maxWorkers     = 1000
@@ -85,20 +86,20 @@ func newInputReader(r io.Reader) *inputReader {
 	return &inputReader{scanner: bufio.NewScanner(r)}
 }
 
-func (ir *inputReader) nextLine() (string, error) {
-	if !ir.scanner.Scan() {
-		if err := ir.scanner.Err(); err != nil {
-			return "", err
+func (reader *inputReader) nextLine() (string, error) {
+	if !reader.scanner.Scan() {
+		if err := reader.scanner.Err(); err != nil {
+			return "", fmt.Errorf("scan input: %w", err)
 		}
 
 		return "", io.EOF
 	}
 
-	return strings.TrimSpace(ir.scanner.Text()), nil
+	return strings.TrimSpace(reader.scanner.Text()), nil
 }
 
-func (ir *inputReader) readInt() (int, error) {
-	line, err := ir.nextLine()
+func (reader *inputReader) readInt() (int, error) {
+	line, err := reader.nextLine()
 	if err != nil {
 		return 0, err
 	}
@@ -111,14 +112,14 @@ func (ir *inputReader) readInt() (int, error) {
 	return n, nil
 }
 
-func (ir *inputReader) readPreference() (Preference, error) {
-	line, err := ir.nextLine()
+func (reader *inputReader) readPreference() (Preference, error) {
+	line, err := reader.nextLine()
 	if err != nil {
 		return Preference{}, err
 	}
 
 	parts := strings.Fields(line)
-	if len(parts) != 2 {
+	if len(parts) != expectedParts {
 		return Preference{}, fmt.Errorf("%w: %q", ErrInvalidPreference, line)
 	}
 
@@ -143,8 +144,8 @@ func validateRange(value, minVal, maxVal int) error {
 	return nil
 }
 
-func processDepartment(ir *inputReader, out io.Writer) error {
-	workers, err := ir.readInt()
+func processDepartment(reader *inputReader, out io.Writer) error {
+	workers, err := reader.readInt()
 	if err != nil {
 		return fmt.Errorf("read workers count: %w", err)
 	}
@@ -155,18 +156,18 @@ func processDepartment(ir *inputReader, out io.Writer) error {
 
 	tempRange := NewTemperatureRange()
 
-	for i := range workers {
-		pref, err := ir.readPreference()
+	for workerIdx := range workers {
+		pref, err := reader.readPreference()
 		if err != nil {
-			return fmt.Errorf("worker %d preference: %w", i+1, err)
+			return fmt.Errorf("worker %d preference: %w", workerIdx+1, err)
 		}
 
 		if err := tempRange.Update(pref); err != nil {
-			return fmt.Errorf("worker %d update range: %w", i+1, err)
+			return fmt.Errorf("worker %d update range: %w", workerIdx+1, err)
 		}
 
 		if _, err := fmt.Fprintln(out, tempRange.Optimal()); err != nil {
-			return err
+			return fmt.Errorf("write optimal temperature: %w", err)
 		}
 	}
 
@@ -174,9 +175,9 @@ func processDepartment(ir *inputReader, out io.Writer) error {
 }
 
 func run(in io.Reader, out io.Writer) error {
-	ir := newInputReader(in)
+	reader := newInputReader(in)
 
-	departments, err := ir.readInt()
+	departments, err := reader.readInt()
 	if err != nil {
 		return fmt.Errorf("read departments count: %w", err)
 	}
@@ -185,9 +186,9 @@ func run(in io.Reader, out io.Writer) error {
 		return fmt.Errorf("departments count: %w", err)
 	}
 
-	for i := range departments {
-		if err := processDepartment(ir, out); err != nil {
-			return fmt.Errorf("department %d: %w", i+1, err)
+	for deptIdx := range departments {
+		if err := processDepartment(reader, out); err != nil {
+			return fmt.Errorf("department %d: %w", deptIdx+1, err)
 		}
 	}
 
