@@ -26,6 +26,7 @@ func main() {
 	defer cancel()
 
 	runError := make(chan error, 1)
+
 	go func() {
 		runError <- conv.Run(ctx)
 	}()
@@ -42,6 +43,7 @@ func main() {
 		if err := conv.Send("input", data); err != nil {
 			log.Printf("Send error: %v", err)
 			cancel()
+
 			return
 		}
 	}
@@ -51,8 +53,10 @@ func main() {
 		if err != nil {
 			log.Printf("Recv error: %v", err)
 			cancel()
+
 			return
 		}
+
 		log.Printf("Received: %s", result)
 	}
 

@@ -51,8 +51,12 @@ func New(size int) *conveyer {
 	}
 
 	return &conveyer{
+		mu:       sync.RWMutex{},
 		channels: make(map[string]chan string),
 		size:     size,
+		handlers: nil,
+		isClosed: false,
+		sendWG:   sync.WaitGroup{},
 		stopCh:   make(chan struct{}),
 	}
 }
@@ -113,6 +117,7 @@ func (c *conveyer) RegisterSeparator(
 	outputs []string,
 ) {
 	inCh := c.ensureChannel(input)
+
 	outChs := make([]chan string, len(outputs))
 	for i, name := range outputs {
 		outChs[i] = c.ensureChannel(name)
