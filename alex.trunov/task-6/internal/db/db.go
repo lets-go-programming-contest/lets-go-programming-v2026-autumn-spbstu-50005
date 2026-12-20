@@ -11,23 +11,23 @@ type Database interface {
 	Query(query string, args ...any) (*sql.Rows, error)
 }
 
-// Service работает с базой данных через интерфейс Database.
-type Service struct {
+// DBService работает с базой данных через интерфейс Database.
+type DBService struct { //nolint:revive // имя типа задано предоставленным кодом
 	DB Database
 }
 
-// New создаёт Service поверх переданной базы данных.
-func New(db Database) Service {
-	return Service{DB: db}
+// New создаёт DBService поверх переданной базы данных.
+func New(db Database) DBService {
+	return DBService{DB: db}
 }
 
-// GetNames возвращает имена всех пользователей из таблицы users.
-func (service Service) GetNames() ([]string, error) {
+// GetNames возвращает имена всех пользователей.
+func (service DBService) GetNames() ([]string, error) {
 	query := "SELECT name FROM users"
 
 	rows, err := service.DB.Query(query)
 	if err != nil {
-		return nil, fmt.Errorf("query names: %w", err)
+		return nil, fmt.Errorf("db query: %w", err)
 	}
 
 	defer func() { _ = rows.Close() }()
@@ -38,15 +38,45 @@ func (service Service) GetNames() ([]string, error) {
 		var name string
 
 		if err := rows.Scan(&name); err != nil {
-			return nil, fmt.Errorf("scan name: %w", err)
+			return nil, fmt.Errorf("rows scanning: %w", err)
 		}
 
 		names = append(names, name)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate names: %w", err)
+		return nil, fmt.Errorf("rows error: %w", err)
 	}
 
 	return names, nil
+}
+
+// GetUniqueNames возвращает уникальные имена пользователей.
+func (service DBService) GetUniqueNames() ([]string, error) {
+	query := "SELECT DISTINCT name FROM users"
+
+	rows, err := service.DB.Query(query)
+	if err != nil {
+		return nil, fmt.Errorf("db query: %w", err)
+	}
+
+	defer func() { _ = rows.Close() }()
+
+	var values []string
+
+	for rows.Next() {
+		var value string
+
+		if err := rows.Scan(&value); err != nil {
+			return nil, fmt.Errorf("rows scanning: %w", err)
+		}
+
+		values = append(values, value)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows error: %w", err)
+	}
+
+	return values, nil
 }

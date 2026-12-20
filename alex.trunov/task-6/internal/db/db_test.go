@@ -11,86 +11,97 @@ import (
 )
 
 var (
-	errTest = errors.New("ExpectedError")
-	errRows = errors.New("rows iteration failed")
+	errQuery = errors.New("query failed")
+	errRows  = errors.New("rows iteration failed")
 )
 
-type rowTestDB struct {
-	names       []string
-	errExpected error
+type namesCase struct {
+	name     string
+	rows     func() *sqlmock.Rows
+	queryErr error
+	want     []string
+	wantErr  string
+}
+
+func namesCases() []namesCase {
+	return []namesCase{
+		{
+			name: "success",
+			rows: func() *sqlmock.Rows {
+				return sqlmock.NewRows([]string{"name"}).AddRow("Alice").AddRow("Bob")
+			},
+			want: []string{"Alice", "Bob"},
+		},
+		{
+			name: "empty result",
+			rows: func() *sqlmock.Rows {
+				return sqlmock.NewRows([]string{"name"})
+			},
+		},
+		{
+			name:     "query error",
+			queryErr: errQuery,
+			wantErr:  "db query",
+		},
+		{
+			name: "scan error on null",
+			rows: func() *sqlmock.Rows {
+				return sqlmock.NewRows([]string{"name"}).AddRow(nil)
+			},
+			wantErr: "rows scanning",
+		},
+		{
+			name: "rows iteration error",
+			rows: func() *sqlmock.Rows {
+				return sqlmock.NewRows([]string{"name"}).AddRow("Alice").RowError(0, errRows)
+			},
+			wantErr: "rows error",
+		},
+	}
+}
+
+func runNamesCases(t *testing.T, query string, call func(db.DBService) ([]string, error)) {
+	t.Helper()
+
+	for _, tc := range namesCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			sqlDB, mock, err := sqlmock.New()
+			require.NoError(t, err)
+
+			t.Cleanup(func() { _ = sqlDB.Close() })
+
+			expectation := mock.ExpectQuery(query)
+			if tc.queryErr != nil {
+				expectation.WillReturnError(tc.queryErr)
+			} else {
+				expectation.WillReturnRows(tc.rows())
+			}
+
+			names, err := call(db.New(sqlDB))
+
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				require.Nil(t, names)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.want, names)
+			}
+
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }
 
 func TestGetNames(t *testing.T) {
 	t.Parallel()
 
-	testTable := []rowTestDB{
-		{
-			names: []string{"Ivan", "Gena228"},
-		},
-		{
-			errExpected: errTest,
-		},
-	}
-
-	for i, row := range testTable {
-		mockDB, mock, err := sqlmock.New()
-		require.NoError(t, err, "row: %d, sqlmock.New must not fail", i)
-
-		dbService := db.New(mockDB)
-
-		mock.ExpectQuery("SELECT name FROM users").
-			WillReturnRows(mockDBRows(row.names)).
-			WillReturnError(row.errExpected)
-
-		names, err := dbService.GetNames()
-
-		if row.errExpected != nil {
-			require.ErrorIs(t, err, row.errExpected, "row: %d, expected error: %v, actual error: %v", i, row.errExpected, err)
-			require.Nil(t, names, "row: %d, names must be nil", i)
-
-			continue
-		}
-
-		require.NoError(t, err, "row: %d, error must be nil", i)
-		require.Equal(t, row.names, names, "row: %d, expected names: %v, actual names: %v", i, row.names, names)
-		require.NoError(t, mock.ExpectationsWereMet(), "row: %d, unmet expectations", i)
-	}
+	runNamesCases(t, "SELECT name FROM users", db.DBService.GetNames)
 }
 
-func TestGetNamesScanError(t *testing.T) {
+func TestGetUniqueNames(t *testing.T) {
 	t.Parallel()
 
-	mockDB, mock, err := sqlmock.New()
-	require.NoError(t, err)
-
-	rows := sqlmock.NewRows([]string{"name"}).AddRow(nil)
-	mock.ExpectQuery("SELECT name FROM users").WillReturnRows(rows)
-
-	names, err := db.New(mockDB).GetNames()
-	require.Error(t, err)
-	require.Nil(t, names)
-}
-
-func TestGetNamesRowsError(t *testing.T) {
-	t.Parallel()
-
-	mockDB, mock, err := sqlmock.New()
-	require.NoError(t, err)
-
-	rows := sqlmock.NewRows([]string{"name"}).AddRow("Ivan").RowError(0, errRows)
-	mock.ExpectQuery("SELECT name FROM users").WillReturnRows(rows)
-
-	names, err := db.New(mockDB).GetNames()
-	require.ErrorIs(t, err, errRows)
-	require.Nil(t, names)
-}
-
-func mockDBRows(names []string) *sqlmock.Rows {
-	rows := sqlmock.NewRows([]string{"name"})
-
-	for _, name := range names {
-		rows = rows.AddRow(name)
-	}
-
-	return rows
+	runNamesCases(t, "SELECT DISTINCT name FROM users", db.DBService.GetUniqueNames)
 }

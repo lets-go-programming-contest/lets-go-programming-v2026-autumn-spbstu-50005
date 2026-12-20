@@ -1,4 +1,4 @@
-// Package wifi получает адреса сетевых интерфейсов.
+// Package wifi получает адреса и имена сетевых интерфейсов.
 package wifi
 
 import (
@@ -8,26 +8,26 @@ import (
 	"github.com/mdlayher/wifi"
 )
 
-// WiFi описывает источник сетевых интерфейсов.
-type WiFi interface {
+// WiFiHandle описывает источник сетевых интерфейсов.
+type WiFiHandle interface { //nolint:revive // имя интерфейса задано предоставленным кодом
 	Interfaces() ([]*wifi.Interface, error)
 }
 
-// Service получает адреса сетевых интерфейсов через источник WiFi.
-type Service struct {
-	WiFi WiFi
+// WiFiService получает данные сетевых интерфейсов через WiFiHandle.
+type WiFiService struct { //nolint:revive // имя типа задано предоставленным кодом
+	WiFi WiFiHandle
 }
 
-// New создаёт Service поверх переданного источника интерфейсов.
-func New(wifi WiFi) Service {
-	return Service{WiFi: wifi}
+// New создаёт WiFiService поверх переданного источника интерфейсов.
+func New(wifi WiFiHandle) WiFiService {
+	return WiFiService{WiFi: wifi}
 }
 
 // GetAddresses возвращает MAC-адреса всех сетевых интерфейсов.
-func (service Service) GetAddresses() ([]net.HardwareAddr, error) {
+func (service WiFiService) GetAddresses() ([]net.HardwareAddr, error) {
 	interfaces, err := service.WiFi.Interfaces()
 	if err != nil {
-		return nil, fmt.Errorf("list interfaces: %w", err)
+		return nil, fmt.Errorf("getting interfaces: %w", err)
 	}
 
 	addrs := make([]net.HardwareAddr, 0, len(interfaces))
@@ -37,4 +37,20 @@ func (service Service) GetAddresses() ([]net.HardwareAddr, error) {
 	}
 
 	return addrs, nil
+}
+
+// GetNames возвращает имена всех сетевых интерфейсов.
+func (service WiFiService) GetNames() ([]string, error) {
+	interfaces, err := service.WiFi.Interfaces()
+	if err != nil {
+		return nil, fmt.Errorf("getting interfaces: %w", err)
+	}
+
+	names := make([]string, 0, len(interfaces))
+
+	for _, iface := range interfaces {
+		names = append(names, iface.Name)
+	}
+
+	return names, nil
 }
