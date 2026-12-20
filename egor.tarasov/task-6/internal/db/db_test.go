@@ -1,4 +1,4 @@
-package db
+package db_test
 
 import (
 	"errors"
@@ -6,21 +6,24 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/require"
+	"github.com/tarasovea/task-6/internal/db"
 )
 
 var errExpected = errors.New("expected error")
 
-type namesFunc func(DBService) ([]string, error)
+type namesFunc func(db.DBService) ([]string, error)
 
-func getNames(service DBService) ([]string, error) {
+func getNames(service db.DBService) ([]string, error) {
 	return service.GetNames()
 }
 
-func getUniqueNames(service DBService) ([]string, error) {
+func getUniqueNames(service db.DBService) ([]string, error) {
 	return service.GetUniqueNames()
 }
 
 func TestDBService(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name      string
 		call      namesFunc
@@ -126,8 +129,11 @@ func TestDBService(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			sqlDB, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
 			require.NoError(t, err)
+
 			defer sqlDB.Close()
 
 			expectation := mock.ExpectQuery(tt.query)
@@ -137,7 +143,7 @@ func TestDBService(t *testing.T) {
 				expectation.WillReturnRows(tt.setupRows())
 			}
 
-			service := New(sqlDB)
+			service := db.New(sqlDB)
 
 			got, err := tt.call(service)
 
