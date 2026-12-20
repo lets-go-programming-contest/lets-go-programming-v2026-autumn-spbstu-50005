@@ -9,12 +9,12 @@ import (
 )
 
 // WiFiHandle описывает источник сетевых интерфейсов.
-type WiFiHandle interface { //nolint:revive // имя интерфейса задано предоставленным кодом
+type WiFiHandle interface {
 	Interfaces() ([]*wifi.Interface, error)
 }
 
 // WiFiService получает данные сетевых интерфейсов через WiFiHandle.
-type WiFiService struct { //nolint:revive // имя типа задано предоставленным кодом
+type WiFiService struct {
 	WiFi WiFiHandle
 }
 

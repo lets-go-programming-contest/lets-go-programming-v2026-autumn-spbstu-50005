@@ -12,7 +12,7 @@ type Database interface {
 }
 
 // DBService работает с базой данных через интерфейс Database.
-type DBService struct { //nolint:revive // имя типа задано предоставленным кодом
+type DBService struct {
 	DB Database
 }
 
