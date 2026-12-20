@@ -14,24 +14,28 @@ import (
 
 //go:generate mockery --all --testonly --quiet --outpkg wifi_test --output .
 
+var errTest = errors.New("ExpectedError")
+
 type rowTestSysInfo struct {
 	addrs       []string
 	errExpected error
 }
 
-var testTable = []rowTestSysInfo{
-	{
-		addrs: []string{"00:11:22:33:44:55", "aa:bb:cc:dd:ee:ff"},
-	},
-	{
-		errExpected: errors.New("ExpectedError"),
-	},
-	{
-		addrs: []string{"00:11:22:33:44:55", "not-a-mac"},
-	},
-}
-
 func TestGetAddresses(t *testing.T) {
+	t.Parallel()
+
+	testTable := []rowTestSysInfo{
+		{
+			addrs: []string{"00:11:22:33:44:55", "aa:bb:cc:dd:ee:ff"},
+		},
+		{
+			errExpected: errTest,
+		},
+		{
+			addrs: []string{"00:11:22:33:44:55", "not-a-mac"},
+		},
+	}
+
 	for i, row := range testTable {
 		mockWifi := NewWiFi(t)
 		wifiService := myWifi.New(mockWifi)
@@ -43,6 +47,7 @@ func TestGetAddresses(t *testing.T) {
 		if row.errExpected != nil {
 			require.ErrorIs(t, err, row.errExpected, "row: %d, expected error: %v, actual error: %v", i, row.errExpected, err)
 			require.Nil(t, actualAddrs, "row: %d, addrs must be nil", i)
+
 			continue
 		}
 
@@ -53,6 +58,8 @@ func TestGetAddresses(t *testing.T) {
 }
 
 func TestGetAddressesEmpty(t *testing.T) {
+	t.Parallel()
+
 	mockWifi := NewWiFi(t)
 	mockWifi.On("Interfaces").Return(nil, nil).Once()
 
@@ -62,7 +69,7 @@ func TestGetAddressesEmpty(t *testing.T) {
 }
 
 func mockIfaces(addrs []string) []*wifi.Interface {
-	var interfaces []*wifi.Interface
+	interfaces := make([]*wifi.Interface, 0, len(addrs))
 
 	for i, addrStr := range addrs {
 		hwAddr := parseMAC(addrStr)
@@ -72,6 +79,7 @@ func mockIfaces(addrs []string) []*wifi.Interface {
 				Name:         fmt.Sprintf("eth%d", i+1),
 				HardwareAddr: nil,
 			})
+
 			continue
 		}
 
@@ -90,7 +98,7 @@ func mockIfaces(addrs []string) []*wifi.Interface {
 }
 
 func parseMACs(macStr []string) []net.HardwareAddr {
-	var addrs []net.HardwareAddr
+	addrs := make([]net.HardwareAddr, 0, len(macStr))
 
 	for _, addr := range macStr {
 		addrs = append(addrs, parseMAC(addr))

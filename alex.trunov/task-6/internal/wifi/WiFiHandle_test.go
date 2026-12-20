@@ -1,6 +1,7 @@
 package wifi_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/mdlayher/wifi"
@@ -12,6 +13,8 @@ type MockWiFi struct {
 }
 
 func NewWiFi(t *testing.T) *MockWiFi {
+	t.Helper()
+
 	m := &MockWiFi{}
 	m.Test(t)
 
@@ -24,11 +27,16 @@ func (m *MockWiFi) Interfaces() ([]*wifi.Interface, error) {
 	ret := m.Called()
 
 	var ifaces []*wifi.Interface
+
 	if rf, ok := ret.Get(0).(func() []*wifi.Interface); ok {
 		ifaces = rf()
-	} else if v := ret.Get(0); v != nil {
-		ifaces = v.([]*wifi.Interface)
+	} else if v, ok := ret.Get(0).([]*wifi.Interface); ok {
+		ifaces = v
 	}
 
-	return ifaces, ret.Error(1)
+	if err := ret.Error(1); err != nil {
+		return ifaces, fmt.Errorf("mock interfaces: %w", err)
+	}
+
+	return ifaces, nil
 }

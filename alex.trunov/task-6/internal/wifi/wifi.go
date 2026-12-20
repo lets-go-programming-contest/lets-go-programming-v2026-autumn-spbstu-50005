@@ -2,6 +2,7 @@
 package wifi
 
 import (
+	"fmt"
 	"net"
 
 	"github.com/mdlayher/wifi"
@@ -26,10 +27,11 @@ func New(wifi WiFi) Service {
 func (service Service) GetAddresses() ([]net.HardwareAddr, error) {
 	interfaces, err := service.WiFi.Interfaces()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list interfaces: %w", err)
 	}
 
 	addrs := make([]net.HardwareAddr, 0, len(interfaces))
+
 	for _, iface := range interfaces {
 		addrs = append(addrs, iface.HardwareAddr)
 	}

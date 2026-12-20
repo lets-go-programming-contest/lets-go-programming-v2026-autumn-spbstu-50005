@@ -10,22 +10,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type rowTestDb struct {
+var (
+	errTest = errors.New("ExpectedError")
+	errRows = errors.New("rows iteration failed")
+)
+
+type rowTestDB struct {
 	names       []string
 	errExpected error
 }
 
-var testTable = []rowTestDb{
-	{
-		names: []string{"Ivan", "Gena228"},
-	},
-	{
-		names:       nil,
-		errExpected: errors.New("ExpectedError"),
-	},
-}
-
 func TestGetNames(t *testing.T) {
+	t.Parallel()
+
+	testTable := []rowTestDB{
+		{
+			names: []string{"Ivan", "Gena228"},
+		},
+		{
+			errExpected: errTest,
+		},
+	}
+
 	for i, row := range testTable {
 		mockDB, mock, err := sqlmock.New()
 		require.NoError(t, err, "row: %d, sqlmock.New must not fail", i)
@@ -33,7 +39,7 @@ func TestGetNames(t *testing.T) {
 		dbService := db.New(mockDB)
 
 		mock.ExpectQuery("SELECT name FROM users").
-			WillReturnRows(mockDbRows(row.names)).
+			WillReturnRows(mockDBRows(row.names)).
 			WillReturnError(row.errExpected)
 
 		names, err := dbService.GetNames()
@@ -41,6 +47,7 @@ func TestGetNames(t *testing.T) {
 		if row.errExpected != nil {
 			require.ErrorIs(t, err, row.errExpected, "row: %d, expected error: %v, actual error: %v", i, row.errExpected, err)
 			require.Nil(t, names, "row: %d, names must be nil", i)
+
 			continue
 		}
 
@@ -51,6 +58,8 @@ func TestGetNames(t *testing.T) {
 }
 
 func TestGetNamesScanError(t *testing.T) {
+	t.Parallel()
+
 	mockDB, mock, err := sqlmock.New()
 	require.NoError(t, err)
 
@@ -63,20 +72,22 @@ func TestGetNamesScanError(t *testing.T) {
 }
 
 func TestGetNamesRowsError(t *testing.T) {
+	t.Parallel()
+
 	mockDB, mock, err := sqlmock.New()
 	require.NoError(t, err)
 
-	rowsErr := errors.New("rows iteration failed")
-	rows := sqlmock.NewRows([]string{"name"}).AddRow("Ivan").RowError(0, rowsErr)
+	rows := sqlmock.NewRows([]string{"name"}).AddRow("Ivan").RowError(0, errRows)
 	mock.ExpectQuery("SELECT name FROM users").WillReturnRows(rows)
 
 	names, err := db.New(mockDB).GetNames()
-	require.ErrorIs(t, err, rowsErr)
+	require.ErrorIs(t, err, errRows)
 	require.Nil(t, names)
 }
 
-func mockDbRows(names []string) *sqlmock.Rows {
+func mockDBRows(names []string) *sqlmock.Rows {
 	rows := sqlmock.NewRows([]string{"name"})
+
 	for _, name := range names {
 		rows = rows.AddRow(name)
 	}

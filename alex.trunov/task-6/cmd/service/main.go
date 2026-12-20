@@ -4,6 +4,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"os"
 
 	"github.com/AlEx-Truno/task-6/internal/wifi"
 
@@ -11,20 +12,31 @@ import (
 )
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatalf("service: %v", err)
+	}
+}
+
+func run() error {
 	client, err := mdwifi.New()
 	if err != nil {
-		log.Fatalf("open wifi client: %v", err)
+		return fmt.Errorf("open wifi client: %w", err)
 	}
+
 	defer func() { _ = client.Close() }()
 
 	service := wifi.New(client)
 
 	addrs, err := service.GetAddresses()
 	if err != nil {
-		log.Fatalf("get addresses: %v", err)
+		return fmt.Errorf("get addresses: %w", err)
 	}
 
 	for _, addr := range addrs {
-		fmt.Println(addr)
+		if _, err := fmt.Fprintln(os.Stdout, addr); err != nil {
+			return fmt.Errorf("print address: %w", err)
+		}
 	}
+
+	return nil
 }
