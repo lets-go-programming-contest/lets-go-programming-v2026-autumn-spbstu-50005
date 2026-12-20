@@ -13,14 +13,6 @@ var errExpected = errors.New("expected error")
 
 type namesFunc func(db.DBService) ([]string, error)
 
-func getNames(service db.DBService) ([]string, error) {
-	return service.GetNames()
-}
-
-func getUniqueNames(service db.DBService) ([]string, error) {
-	return service.GetUniqueNames()
-}
-
 func TestDBService(t *testing.T) {
 	t.Parallel()
 
@@ -35,7 +27,7 @@ func TestDBService(t *testing.T) {
 	}{
 		{
 			name:  "GetNames success",
-			call:  getNames,
+			call:  db.DBService.GetNames,
 			query: "SELECT name FROM users",
 			setupRows: func() *sqlmock.Rows {
 				return sqlmock.NewRows([]string{"name"}).AddRow("Alexandr").AddRow("Vladimir")
@@ -44,7 +36,7 @@ func TestDBService(t *testing.T) {
 		},
 		{
 			name:  "GetNames empty result",
-			call:  getNames,
+			call:  db.DBService.GetNames,
 			query: "SELECT name FROM users",
 			setupRows: func() *sqlmock.Rows {
 				return sqlmock.NewRows([]string{"name"})
@@ -53,14 +45,14 @@ func TestDBService(t *testing.T) {
 		},
 		{
 			name:     "GetNames query error",
-			call:     getNames,
+			call:     db.DBService.GetNames,
 			query:    "SELECT name FROM users",
 			setupErr: errExpected,
 			wantErr:  "db query",
 		},
 		{
 			name:  "GetNames scan error",
-			call:  getNames,
+			call:  db.DBService.GetNames,
 			query: "SELECT name FROM users",
 			setupRows: func() *sqlmock.Rows {
 				return sqlmock.NewRows([]string{"name"}).AddRow(nil)
@@ -69,7 +61,7 @@ func TestDBService(t *testing.T) {
 		},
 		{
 			name:  "GetNames rows error",
-			call:  getNames,
+			call:  db.DBService.GetNames,
 			query: "SELECT name FROM users",
 			setupRows: func() *sqlmock.Rows {
 				return sqlmock.NewRows([]string{"name"}).
@@ -81,7 +73,7 @@ func TestDBService(t *testing.T) {
 		},
 		{
 			name:  "GetUniqueNames success",
-			call:  getUniqueNames,
+			call:  db.DBService.GetUniqueNames,
 			query: "SELECT DISTINCT name FROM users",
 			setupRows: func() *sqlmock.Rows {
 				return sqlmock.NewRows([]string{"name"}).AddRow("Alexandr").AddRow("Vladimir")
@@ -90,7 +82,7 @@ func TestDBService(t *testing.T) {
 		},
 		{
 			name:  "GetUniqueNames empty result",
-			call:  getUniqueNames,
+			call:  db.DBService.GetUniqueNames,
 			query: "SELECT DISTINCT name FROM users",
 			setupRows: func() *sqlmock.Rows {
 				return sqlmock.NewRows([]string{"name"})
@@ -99,14 +91,14 @@ func TestDBService(t *testing.T) {
 		},
 		{
 			name:     "GetUniqueNames query error",
-			call:     getUniqueNames,
+			call:     db.DBService.GetUniqueNames,
 			query:    "SELECT DISTINCT name FROM users",
 			setupErr: errExpected,
 			wantErr:  "db query",
 		},
 		{
 			name:  "GetUniqueNames scan error",
-			call:  getUniqueNames,
+			call:  db.DBService.GetUniqueNames,
 			query: "SELECT DISTINCT name FROM users",
 			setupRows: func() *sqlmock.Rows {
 				return sqlmock.NewRows([]string{"name"}).AddRow(nil)
@@ -115,7 +107,7 @@ func TestDBService(t *testing.T) {
 		},
 		{
 			name:  "GetUniqueNames rows error",
-			call:  getUniqueNames,
+			call:  db.DBService.GetUniqueNames,
 			query: "SELECT DISTINCT name FROM users",
 			setupRows: func() *sqlmock.Rows {
 				return sqlmock.NewRows([]string{"name"}).
