@@ -123,6 +123,7 @@ func testNames(
 			})
 
 			service := db.New(conn)
+
 			expectQuery(mock, query, tc)
 
 			result, err := method(service)
