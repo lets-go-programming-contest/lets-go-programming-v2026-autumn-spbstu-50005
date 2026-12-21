@@ -71,21 +71,6 @@ func nameCases(names []string) []nameCase {
 	}
 }
 
-func createMockDB(t *testing.T) (db.DBService, sqlmock.Sqlmock) {
-	t.Helper()
-
-	conn, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
-	require.NoError(t, err)
-
-	t.Cleanup(func() {
-		mock.ExpectClose()
-		require.NoError(t, conn.Close())
-		require.NoError(t, mock.ExpectationsWereMet())
-	})
-
-	return db.New(conn), mock
-}
-
 func expectQuery(mock sqlmock.Sqlmock, query string, tc nameCase) {
 	expected := mock.ExpectQuery(query)
 
@@ -128,7 +113,16 @@ func testNames(
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			service, mock := createMockDB(t)
+			conn, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+			require.NoError(t, err)
+
+			t.Cleanup(func() {
+				mock.ExpectClose()
+				require.NoError(t, conn.Close())
+				require.NoError(t, mock.ExpectationsWereMet())
+			})
+
+			service := db.New(conn)
 			expectQuery(mock, query, tc)
 
 			result, err := method(service)
