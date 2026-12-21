@@ -1,0 +1,82 @@
+// Package db предоставляет доступ к пользователям в базе данных.
+package db
+
+import (
+	"database/sql"
+	"fmt"
+)
+
+// Database описывает минимальный интерфейс базы данных, нужный сервису.
+type Database interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
+// DBService работает с базой данных через интерфейс Database.
+type DBService struct {
+	DB Database
+}
+
+// New создаёт DBService поверх переданной базы данных.
+func New(db Database) DBService {
+	return DBService{DB: db}
+}
+
+// GetNames возвращает имена всех пользователей.
+func (service DBService) GetNames() ([]string, error) {
+	query := "SELECT name FROM users"
+
+	rows, err := service.DB.Query(query)
+	if err != nil {
+		return nil, fmt.Errorf("db query: %w", err)
+	}
+
+	defer func() { _ = rows.Close() }()
+
+	var names []string
+
+	for rows.Next() {
+		var name string
+
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("rows scanning: %w", err)
+		}
+
+		names = append(names, name)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows error: %w", err)
+	}
+
+	return names, nil
+}
+
+// GetUniqueNames возвращает уникальные имена пользователей.
+func (service DBService) GetUniqueNames() ([]string, error) {
+	query := "SELECT DISTINCT name FROM users"
+
+	rows, err := service.DB.Query(query)
+	if err != nil {
+		return nil, fmt.Errorf("db query: %w", err)
+	}
+
+	defer func() { _ = rows.Close() }()
+
+	var values []string
+
+	for rows.Next() {
+		var value string
+
+		if err := rows.Scan(&value); err != nil {
+			return nil, fmt.Errorf("rows scanning: %w", err)
+		}
+
+		values = append(values, value)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows error: %w", err)
+	}
+
+	return values, nil
+}
