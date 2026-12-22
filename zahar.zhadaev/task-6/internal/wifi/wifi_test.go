@@ -5,9 +5,9 @@ import (
 	"net"
 	"testing"
 
+	"github.com/Zahar/task-6/internal/wifi"
 	mdwifi "github.com/mdlayher/wifi"
 	"github.com/stretchr/testify/require"
-	"github.com/Zahar/task-6/internal/wifi"
 )
 
 var errExpected = errors.New("expected error")

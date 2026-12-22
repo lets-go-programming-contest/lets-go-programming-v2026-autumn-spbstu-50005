@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/stretchr/testify/require"
 	"github.com/Zahar/task-6/internal/db"
+	"github.com/stretchr/testify/require"
 )
 
 var errExpected = errors.New("expected error")
