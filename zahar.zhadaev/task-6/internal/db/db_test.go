@@ -10,121 +10,152 @@ import (
 	dbpkg "task-6/internal/db"
 )
 
-var (
-	errQuery = errors.New("query failure")
-	errRows  = errors.New("rows failure")
-)
+var errStub = errors.New("stub error")
 
-func TestDBService_Queries(t *testing.T) {
+type queryFn func(dbpkg.DBService) ([]string, error)
+
+type dbCase struct {
+	title     string
+	exec      queryFn
+	statement string
+	makeRows  func() *sqlmock.Rows
+	returnErr error
+	want      []string
+	wantText  string
+}
+
+func TestDBServiceMatrix(t *testing.T) {
 	t.Parallel()
 
-	operations := []struct {
-		title string
-		stmt  string
-		run   func(dbpkg.DBService) ([]string, error)
-	}{
+	cases := []dbCase{
 		{
-			title: "GetNames",
-			stmt:  "SELECT name FROM users",
-			run:   dbpkg.DBService.GetNames,
+			title:     "GetNames ok",
+			exec:      dbpkg.DBService.GetNames,
+			statement: "SELECT name FROM users",
+			makeRows: func() *sqlmock.Rows {
+				return sqlmock.NewRows([]string{"name"}).
+					AddRow("Alexandr").
+					AddRow("Vladimir")
+			},
+			want: []string{"Alexandr", "Vladimir"},
 		},
 		{
-			title: "GetUniqueNames",
-			stmt:  "SELECT DISTINCT name FROM users",
-			run:   dbpkg.DBService.GetUniqueNames,
+			title:     "GetNames empty",
+			exec:      dbpkg.DBService.GetNames,
+			statement: "SELECT name FROM users",
+			makeRows: func() *sqlmock.Rows {
+				return sqlmock.NewRows([]string{"name"})
+			},
+			want: nil,
+		},
+		{
+			title:     "GetNames query err",
+			exec:      dbpkg.DBService.GetNames,
+			statement: "SELECT name FROM users",
+			returnErr: errStub,
+			wantText:  "db query",
+		},
+		{
+			title:     "GetNames scan err",
+			exec:      dbpkg.DBService.GetNames,
+			statement: "SELECT name FROM users",
+			makeRows: func() *sqlmock.Rows {
+				return sqlmock.NewRows([]string{"name"}).AddRow(nil)
+			},
+			wantText: "rows scanning",
+		},
+		{
+			title:     "GetNames iteration err",
+			exec:      dbpkg.DBService.GetNames,
+			statement: "SELECT name FROM users",
+			makeRows: func() *sqlmock.Rows {
+				return sqlmock.NewRows([]string{"name"}).
+					AddRow("Alexandr").
+					AddRow("Vladimir").
+					RowError(1, errStub)
+			},
+			wantText: "rows error",
+		},
+		{
+			title:     "GetUniqueNames ok",
+			exec:      dbpkg.DBService.GetUniqueNames,
+			statement: "SELECT DISTINCT name FROM users",
+			makeRows: func() *sqlmock.Rows {
+				return sqlmock.NewRows([]string{"name"}).
+					AddRow("Alexandr").
+					AddRow("Vladimir")
+			},
+			want: []string{"Alexandr", "Vladimir"},
+		},
+		{
+			title:     "GetUniqueNames empty",
+			exec:      dbpkg.DBService.GetUniqueNames,
+			statement: "SELECT DISTINCT name FROM users",
+			makeRows: func() *sqlmock.Rows {
+				return sqlmock.NewRows([]string{"name"})
+			},
+			want: nil,
+		},
+		{
+			title:     "GetUniqueNames query err",
+			exec:      dbpkg.DBService.GetUniqueNames,
+			statement: "SELECT DISTINCT name FROM users",
+			returnErr: errStub,
+			wantText:  "db query",
+		},
+		{
+			title:     "GetUniqueNames scan err",
+			exec:      dbpkg.DBService.GetUniqueNames,
+			statement: "SELECT DISTINCT name FROM users",
+			makeRows: func() *sqlmock.Rows {
+				return sqlmock.NewRows([]string{"name"}).AddRow(nil)
+			},
+			wantText: "rows scanning",
+		},
+		{
+			title:     "GetUniqueNames iteration err",
+			exec:      dbpkg.DBService.GetUniqueNames,
+			statement: "SELECT DISTINCT name FROM users",
+			makeRows: func() *sqlmock.Rows {
+				return sqlmock.NewRows([]string{"name"}).
+					AddRow("Alexandr").
+					AddRow("Vladimir").
+					RowError(1, errStub)
+			},
+			wantText: "rows error",
 		},
 	}
 
-	for _, op := range operations {
-		t.Run(op.title, func(t *testing.T) {
+	for _, tc := range cases {
+		t.Run(tc.title, func(t *testing.T) {
 			t.Parallel()
 
-			cases := []struct {
-				name     string
-				prepare  func(mock sqlmock.Sqlmock)
-				want     []string
-				wantErr  error
-				wantPart string
-			}{
-				{
-					name: "returns rows",
-					prepare: func(mock sqlmock.Sqlmock) {
-						rows := sqlmock.NewRows([]string{"name"}).
-							AddRow("Ivan").
-							AddRow("Anna")
-						mock.ExpectQuery(op.stmt).WillReturnRows(rows)
-					},
-					want: []string{"Ivan", "Anna"},
-				},
-				{
-					name: "empty table",
-					prepare: func(mock sqlmock.Sqlmock) {
-						rows := sqlmock.NewRows([]string{"name"})
-						mock.ExpectQuery(op.stmt).WillReturnRows(rows)
-					},
-					want: nil,
-				},
-				{
-					name: "query fails",
-					prepare: func(mock sqlmock.Sqlmock) {
-						mock.ExpectQuery(op.stmt).WillReturnError(errQuery)
-					},
-					wantErr:  errQuery,
-					wantPart: "db query",
-				},
-				{
-					name: "scan fails",
-					prepare: func(mock sqlmock.Sqlmock) {
-						rows := sqlmock.NewRows([]string{"name"}).AddRow(nil)
-						mock.ExpectQuery(op.stmt).WillReturnRows(rows)
-					},
-					wantPart: "rows scanning",
-				},
-				{
-					name: "iteration fails",
-					prepare: func(mock sqlmock.Sqlmock) {
-						rows := sqlmock.NewRows([]string{"name"}).
-							AddRow("Ivan").
-							AddRow("Anna").
-							RowError(1, errRows)
-						mock.ExpectQuery(op.stmt).WillReturnRows(rows)
-					},
-					wantErr:  errRows,
-					wantPart: "rows error",
-				},
+			conn, mock, err := sqlmock.New(
+				sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual),
+			)
+			require.NoError(t, err)
+
+			t.Cleanup(func() {
+				require.NoError(t, mock.ExpectationsWereMet())
+			})
+
+			expect := mock.ExpectQuery(tc.statement)
+			if tc.returnErr != nil {
+				expect.WillReturnError(tc.returnErr)
+			} else {
+				expect.WillReturnRows(tc.makeRows())
 			}
 
-			for _, tc := range cases {
-				t.Run(tc.name, func(t *testing.T) {
-					t.Parallel()
+			service := dbpkg.New(conn)
 
-					conn, mock, err := sqlmock.New(
-						sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual),
-					)
-					require.NoError(t, err)
+			got, err := tc.exec(service)
 
-					t.Cleanup(func() {
-						require.NoError(t, mock.ExpectationsWereMet())
-					})
-
-					tc.prepare(mock)
-
-					got, err := op.run(dbpkg.New(conn))
-					require.Equal(t, tc.want, got)
-
-					switch {
-					case tc.wantErr != nil:
-						require.ErrorIs(t, err, tc.wantErr)
-					case tc.wantPart == "":
-						require.NoError(t, err)
-					default:
-						require.Error(t, err)
-					}
-
-					if tc.wantPart != "" {
-						require.ErrorContains(t, err, tc.wantPart)
-					}
-				})
+			if tc.wantText != "" {
+				require.ErrorContains(t, err, tc.wantText)
+				require.Nil(t, got)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.want, got)
 			}
 		})
 	}
