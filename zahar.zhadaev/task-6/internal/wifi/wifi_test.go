@@ -77,7 +77,7 @@ func runWiFiCheck(
 		t.Run(fx.label, func(t *testing.T) {
 			t.Parallel()
 
-			handle := NewMockWiFiHandle(t)
+			handle := NewWiFiHandle(t)
 			handle.On("Interfaces").Return(fx.ifaces, fx.wantErr).Once()
 
 			got, err := call(wifipkg.New(handle))

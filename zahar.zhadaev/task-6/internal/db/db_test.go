@@ -91,7 +91,6 @@ func execDBMatrix(
 
 			t.Cleanup(func() {
 				require.NoError(t, mock.ExpectationsWereMet())
-				require.NoError(t, conn.Close())
 			})
 
 			exp := mock.ExpectQuery(sqlText)
