@@ -1,4 +1,4 @@
-module github.com/Zahar-Z-V/task-6
+module task-6
 
 go 1.25.0
 
