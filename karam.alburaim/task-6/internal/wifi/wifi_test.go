@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+//go:generate mockery --all --testonly --quiet --outpkg wifi_test --output .
+
 var errNoDevice = errors.New("no wifi device")
 
 func parseMAC(t *testing.T, value string) net.HardwareAddr {
@@ -24,7 +26,7 @@ func parseMAC(t *testing.T, value string) net.HardwareAddr {
 func TestNew(t *testing.T) {
 	t.Parallel()
 
-	handle := newWiFiHandleMock(t)
+	handle := NewWiFiHandle(t)
 
 	service := wifi.New(handle)
 
@@ -40,7 +42,7 @@ func TestGetAddresses(t *testing.T) {
 		first := parseMAC(t, "00:11:22:33:44:55")
 		second := parseMAC(t, "aa:bb:cc:dd:ee:ff")
 
-		handle := newWiFiHandleMock(t)
+		handle := NewWiFiHandle(t)
 		handle.On("Interfaces").Return([]*mdwifi.Interface{
 			{Name: "wlan0", HardwareAddr: first},
 			{Name: "wlan1", HardwareAddr: second},
@@ -55,7 +57,7 @@ func TestGetAddresses(t *testing.T) {
 	t.Run("no interfaces", func(t *testing.T) {
 		t.Parallel()
 
-		handle := newWiFiHandleMock(t)
+		handle := NewWiFiHandle(t)
 		handle.On("Interfaces").Return([]*mdwifi.Interface{}, nil).Once()
 
 		addrs, err := wifi.New(handle).GetAddresses()
@@ -67,7 +69,7 @@ func TestGetAddresses(t *testing.T) {
 	t.Run("interfaces error", func(t *testing.T) {
 		t.Parallel()
 
-		handle := newWiFiHandleMock(t)
+		handle := NewWiFiHandle(t)
 		handle.On("Interfaces").Return(nil, errNoDevice).Once()
 
 		addrs, err := wifi.New(handle).GetAddresses()
@@ -83,7 +85,7 @@ func TestGetNames(t *testing.T) {
 	t.Run("two interfaces", func(t *testing.T) {
 		t.Parallel()
 
-		handle := newWiFiHandleMock(t)
+		handle := NewWiFiHandle(t)
 		handle.On("Interfaces").Return([]*mdwifi.Interface{
 			{Name: "wlan0", HardwareAddr: parseMAC(t, "00:11:22:33:44:55")},
 			{Name: "wlp2s0", HardwareAddr: parseMAC(t, "aa:bb:cc:dd:ee:ff")},
@@ -98,7 +100,7 @@ func TestGetNames(t *testing.T) {
 	t.Run("no interfaces", func(t *testing.T) {
 		t.Parallel()
 
-		handle := newWiFiHandleMock(t)
+		handle := NewWiFiHandle(t)
 		handle.On("Interfaces").Return([]*mdwifi.Interface{}, nil).Once()
 
 		names, err := wifi.New(handle).GetNames()
@@ -110,7 +112,7 @@ func TestGetNames(t *testing.T) {
 	t.Run("interfaces error", func(t *testing.T) {
 		t.Parallel()
 
-		handle := newWiFiHandleMock(t)
+		handle := NewWiFiHandle(t)
 		handle.On("Interfaces").Return(nil, errNoDevice).Once()
 
 		names, err := wifi.New(handle).GetNames()
