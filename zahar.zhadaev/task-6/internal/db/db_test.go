@@ -4,10 +4,10 @@ import (
 	"errors"
 	"testing"
 
-	"task-6/internal/db"
-
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/require"
+
+	dbpkg "task-6/internal/db"
 )
 
 var (
@@ -21,17 +21,17 @@ func TestDBService_Queries(t *testing.T) {
 	operations := []struct {
 		title string
 		stmt  string
-		run   func(db.DBService) ([]string, error)
+		run   func(dbpkg.DBService) ([]string, error)
 	}{
 		{
 			title: "GetNames",
 			stmt:  "SELECT name FROM users",
-			run:   db.DBService.GetNames,
+			run:   dbpkg.DBService.GetNames,
 		},
 		{
 			title: "GetUniqueNames",
 			stmt:  "SELECT DISTINCT name FROM users",
-			run:   db.DBService.GetUniqueNames,
+			run:   dbpkg.DBService.GetUniqueNames,
 		},
 	}
 
@@ -81,7 +81,7 @@ func TestDBService_Queries(t *testing.T) {
 					wantPart: "rows scanning",
 				},
 				{
-					name: "iteration_fails",
+					name: "iteration fails",
 					prepare: func(mock sqlmock.Sqlmock) {
 						rows := sqlmock.NewRows([]string{"name"}).
 							AddRow("Ivan").
@@ -102,22 +102,25 @@ func TestDBService_Queries(t *testing.T) {
 						sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual),
 					)
 					require.NoError(t, err)
+
 					t.Cleanup(func() {
 						require.NoError(t, mock.ExpectationsWereMet())
 					})
 
 					tc.prepare(mock)
 
-					got, err := op.run(db.New(conn))
-
+					got, err := op.run(dbpkg.New(conn))
 					require.Equal(t, tc.want, got)
-					if tc.wantErr != nil {
+
+					switch {
+					case tc.wantErr != nil:
 						require.ErrorIs(t, err, tc.wantErr)
-					} else if tc.wantPart == "" {
+					case tc.wantPart == "":
 						require.NoError(t, err)
-					} else {
+					default:
 						require.Error(t, err)
 					}
+
 					if tc.wantPart != "" {
 						require.ErrorContains(t, err, tc.wantPart)
 					}
