@@ -1,7 +1,6 @@
 package db_test
 
 import (
-	"database/sql"
 	"errors"
 	"testing"
 
@@ -11,123 +10,172 @@ import (
 )
 
 const (
-	querySelectNames = "SELECT name FROM users"
-	colName          = "name"
+	colName        = "name"
+	sampleUserName = "Иван"
+
+	errFailCreating = "can't create a mock of database: %s"
+
+	queryGetNames       = "SELECT name FROM users"
+	queryGetUniqueNames = "SELECT DISTINCT name FROM users"
+
+	msgExpectedErr   = "row: %d, expected error: %w, actual error: %w"
+	msgNilNames      = "row: %d, names must be nil"
+	msgScanOrRowErr  = "row: %d, expected error from scan or rows.Err"
+	msgNoErr         = "row: %d, error must be nil"
+	msgExpectedNames = "row: %d, expected names: %v, actual names: %v"
+	msgExpectations  = "row: %d, unmet sqlmock expectations: %w"
 )
 
 var (
-	errQueryFailed = errors.New("query failed")
-	errScanFailed  = errors.New("scan failed")
-	errRowsFailed  = errors.New("rows iteration failed")
+	errQueryFailed = errors.New("expected query error")
+	errRowsIter    = errors.New("rows iteration error")
 )
 
-type rowTestDB struct {
-	name        string
-	setupMock   func(mock sqlmock.Sqlmock)
-	wantNames   []string
-	wantErr     error
-	wantErrNil  bool
-	wantNilList bool
+type rowsDBTest struct {
+	query   string
+	names   []string
+	errExp  error
+	scanErr bool
+	rowErr  bool
+}
+
+func getNamesTestTable() []rowsDBTest {
+	return []rowsDBTest{
+		{
+			query: queryGetNames,
+			names: []string{"Иван", "Василий", "Анна", "Леонид", "Лара2"},
+		},
+		{
+			query: queryGetNames,
+			names: nil,
+		},
+		{
+			query:  queryGetNames,
+			errExp: errQueryFailed,
+		},
+		{
+			query:   queryGetNames,
+			scanErr: true,
+		},
+		{
+			query:  queryGetNames,
+			rowErr: true,
+		},
+	}
+}
+
+func getUniqueNamesTestTable() []rowsDBTest {
+	return []rowsDBTest{
+		{
+			query: queryGetUniqueNames,
+			names: []string{"Иван", "Анна"},
+		},
+		{
+			query: queryGetUniqueNames,
+			names: nil,
+		},
+		{
+			query:  queryGetUniqueNames,
+			errExp: errQueryFailed,
+		},
+		{
+			query:   queryGetUniqueNames,
+			scanErr: true,
+		},
+		{
+			query:  queryGetUniqueNames,
+			rowErr: true,
+		},
+	}
+}
+
+func mockRows(row rowsDBTest) *sqlmock.Rows {
+	rows := sqlmock.NewRows([]string{colName})
+
+	if row.scanErr {
+		rows.AddRow(nil)
+
+		return rows
+	}
+
+	for _, name := range row.names {
+		rows.AddRow(name)
+	}
+
+	if row.rowErr {
+		rows.AddRow(sampleUserName)
+		rows.RowError(0, errRowsIter)
+	}
+
+	return rows
+}
+
+func setupQueryMock(mock sqlmock.Sqlmock, row rowsDBTest) {
+	exp := mock.ExpectQuery(row.query)
+	if row.errExp != nil {
+		exp.WillReturnError(row.errExp)
+
+		return
+	}
+
+	exp.WillReturnRows(mockRows(row))
+}
+
+func requireQueryResult(t *testing.T, row rowsDBTest, index int, names []string, err error) {
+	t.Helper()
+
+	if row.errExp != nil {
+		require.ErrorIs(t, err, row.errExp, msgExpectedErr, index, row.errExp, err)
+		require.Nil(t, names, msgNilNames, index)
+
+		return
+	}
+
+	if row.scanErr || row.rowErr {
+		require.Error(t, err, msgScanOrRowErr, index)
+		require.Nil(t, names, msgNilNames, index)
+
+		return
+	}
+
+	require.NoError(t, err, msgNoErr, index)
+	require.Equal(t, row.names, names, msgExpectedNames, index, row.names, names)
+}
+
+func runDBSuite(t *testing.T, rows []rowsDBTest, call func(service db.DBService) ([]string, error)) {
+	t.Helper()
+
+	mockDB, mock, err := sqlmock.New()
+	require.NoError(t, err, errFailCreating, err)
+
+	defer func() {
+		require.NoError(t, mockDB.Close())
+	}()
+
+	service := db.New(mockDB)
+
+	for i, row := range rows {
+		setupQueryMock(mock, row)
+
+		names, callErr := call(service)
+
+		requireQueryResult(t, row, i, names, callErr)
+		require.NoError(t, mock.ExpectationsWereMet(), msgExpectations, i)
+	}
 }
 
 func TestGetNames(t *testing.T) {
 	t.Parallel()
 
-	testCases := []rowTestDB{
-		{
-			name: "success",
-			setupMock: func(mock sqlmock.Sqlmock) {
-				rows := sqlmock.NewRows([]string{colName}).
-					AddRow("Ivan").
-					AddRow("Gena228")
-				mock.ExpectQuery(querySelectNames).WillReturnRows(rows)
-			},
-			wantNames: []string{"Ivan", "Gena228"},
-		},
-		{
-			name: "empty rows",
-			setupMock: func(mock sqlmock.Sqlmock) {
-				rows := sqlmock.NewRows([]string{colName})
-				mock.ExpectQuery(querySelectNames).WillReturnRows(rows)
-			},
-			wantNames:   nil,
-			wantNilList: true,
-		},
-		{
-			name: "query error",
-			setupMock: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(querySelectNames).WillReturnError(errQueryFailed)
-			},
-			wantErr:     errQueryFailed,
-			wantNilList: true,
-		},
-		{
-			name: "scan error",
-			setupMock: func(mock sqlmock.Sqlmock) {
-				rows := sqlmock.NewRows([]string{colName}).
-					AddRow(nil)
-				mock.ExpectQuery(querySelectNames).WillReturnRows(rows)
-			},
-			wantErrNil:  false,
-			wantNilList: true,
-		},
-		{
-			name: "rows err",
-			setupMock: func(mock sqlmock.Sqlmock) {
-				rows := sqlmock.NewRows([]string{colName}).
-					AddRow("Ivan").
-					RowError(0, errRowsFailed)
-				mock.ExpectQuery(querySelectNames).WillReturnRows(rows)
-			},
-			wantErr:     errRowsFailed,
-			wantNilList: true,
-		},
-	}
+	runDBSuite(t, getNamesTestTable(), func(service db.DBService) ([]string, error) {
+		return service.GetNames()
+	})
+}
 
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
+func TestGetUniqueNames(t *testing.T) {
+	t.Parallel()
 
-			sqlDB, mock, err := sqlmock.New()
-			require.NoError(t, err)
-
-			defer func() {
-				require.NoError(t, sqlDB.Close())
-			}()
-
-			tc.setupMock(mock)
-
-			dbService := db.New(sqlDB)
-			names, err := dbService.GetNames()
-
-			if tc.wantErr != nil {
-				require.ErrorIs(t, err, tc.wantErr)
-				if tc.wantNilList {
-					require.Nil(t, names)
-				}
-
-				require.NoError(t, mock.ExpectationsWereMet())
-
-				return
-			}
-
-			if tc.name == "scan error" {
-				require.Error(t, err)
-				require.False(t, errors.Is(err, sql.ErrNoRows))
-				require.Nil(t, names)
-				require.NoError(t, mock.ExpectationsWereMet())
-
-				return
-			}
-
-			require.NoError(t, err)
-			if tc.wantNilList {
-				require.Nil(t, names)
-			} else {
-				require.Equal(t, tc.wantNames, names)
-			}
-
-			require.NoError(t, mock.ExpectationsWereMet())
-		})
-	}
+	runDBSuite(t, getUniqueNamesTestTable(), func(service db.DBService) ([]string, error) {
+		return service.GetUniqueNames()
+	})
 }
