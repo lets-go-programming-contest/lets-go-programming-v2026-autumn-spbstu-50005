@@ -48,11 +48,16 @@ func TestWiFiHandle_GetNames(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockWifi := NewWiFi(t)
-			mockWifi.On(methodIfaces).Return(mockIfaces(tc.addrs), tc.errExpected)
+			client := &stubWiFi{
+				ifaces: mockIfaces(tc.addrs),
+				err:    tc.errExpected,
+				calls:  0,
+			}
 
-			wifiService := wifi.New(mockWifi)
+			wifiService := wifi.New(client)
 			names, err := wifiService.GetNames()
+
+			require.Equal(t, 1, client.calls)
 
 			if tc.errExpected != nil {
 				require.ErrorIs(t, err, tc.errExpected)

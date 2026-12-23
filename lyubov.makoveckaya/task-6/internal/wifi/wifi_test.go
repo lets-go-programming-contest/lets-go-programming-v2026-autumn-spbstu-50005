@@ -11,8 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:generate mockery --all --testonly --quiet --outpkg wifi_test --output .
-
 const (
 	macFirst     = "00:11:22:33:44:55"
 	macSecond    = "aa:bb:cc:dd:ee:ff"
@@ -21,6 +19,18 @@ const (
 )
 
 var errExpectedWiFi = errors.New("ExpectedError")
+
+type stubWiFi struct {
+	ifaces []*mdwifi.Interface
+	err    error
+	calls  int
+}
+
+func (s *stubWiFi) Interfaces() ([]*mdwifi.Interface, error) {
+	s.calls++
+
+	return s.ifaces, s.err
+}
 
 type rowTestSysInfo struct {
 	addrs       []string
@@ -82,16 +92,21 @@ func TestGetAddresses(t *testing.T) {
 		},
 	}
 
-	mockWifi := NewWiFi(t)
-	wifiService := wifi.WiFiService{WiFi: mockWifi}
-
 	for i, row := range testTable {
-		mockWifi.ExpectedCalls = nil
-		mockWifi.On(methodIfaces).Return(mockIfaces(row.addrs), row.errExpected)
+		client := &stubWiFi{
+			ifaces: mockIfaces(row.addrs),
+			err:    row.errExpected,
+			calls:  0,
+		}
 
+		wifiService := wifi.WiFiService{WiFi: client}
 		actualAddrs, err := wifiService.GetAddresses()
+
+		require.Equal(t, 1, client.calls, "row: %d", i)
+
 		if row.errExpected != nil {
 			require.ErrorIs(t, err, row.errExpected, "row: %d", i)
+			require.Nil(t, actualAddrs, "row: %d", i)
 
 			continue
 		}
