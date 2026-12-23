@@ -2,7 +2,7 @@ package db
 
 import (
 	"database/sql"
-	"log"
+	"fmt"
 )
 
 type Database interface {
@@ -22,7 +22,7 @@ func (service DBService) GetNames() ([]string, error) {
 
 	rows, err := service.DB.Query(query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("db query: %w", err)
 	}
 	defer rows.Close()
 
@@ -30,24 +30,27 @@ func (service DBService) GetNames() ([]string, error) {
 
 	for rows.Next() {
 		var name string
+
 		if err := rows.Scan(&name); err != nil {
-			log.Fatal(err)
+			return nil, fmt.Errorf("rows scanning: %w", err)
 		}
+
 		names = append(names, name)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("rows error: %w", err)
 	}
 
-	return names, err
+	return names, nil
 }
 
-func (service DBService) SelectUniqueValues(columnName string, tableName string) ([]string, error) {
-	query := "SELECT DISTINCT " + columnName + " FROM " + tableName
+func (service DBService) GetUniqueNames() ([]string, error) {
+	query := "SELECT DISTINCT name FROM users"
+
 	rows, err := service.DB.Query(query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("db query: %w", err)
 	}
 	defer rows.Close()
 
@@ -55,15 +58,17 @@ func (service DBService) SelectUniqueValues(columnName string, tableName string)
 
 	for rows.Next() {
 		var value string
+
 		if err := rows.Scan(&value); err != nil {
-			log.Fatal(err)
+			return nil, fmt.Errorf("rows scanning: %w", err)
 		}
+
 		values = append(values, value)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("rows error: %w", err)
 	}
 
-	return values, err
+	return values, nil
 }
