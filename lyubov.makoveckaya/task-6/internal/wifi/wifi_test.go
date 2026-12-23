@@ -47,7 +47,8 @@ func parseMAC(macStr string) net.HardwareAddr {
 }
 
 func parseMACs(macStr []string) []net.HardwareAddr {
-	var addrs []net.HardwareAddr
+	addrs := make([]net.HardwareAddr, 0, len(macStr))
+
 	for _, addr := range macStr {
 		addrs = append(addrs, parseMAC(addr))
 	}
@@ -56,7 +57,8 @@ func parseMACs(macStr []string) []net.HardwareAddr {
 }
 
 func mockIfaces(addrs []string) []*mdwifi.Interface {
-	var interfaces []*mdwifi.Interface
+	interfaces := make([]*mdwifi.Interface, 0, len(addrs))
+
 	for i, addrStr := range addrs {
 		hwAddr := parseMAC(addrStr)
 		if hwAddr == nil {
